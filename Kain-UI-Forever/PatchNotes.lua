@@ -2,6 +2,15 @@ local addonName, KUI = ...
 
 local PATCH_NOTES = {
 	{
+		version = "1.0.373",
+		sections = {
+			{ title = "New", items = {
+				"When K-UI runs into a problem, a helper pops up (out of combat) and offers to report it. It gives you a link to copy into your web browser; the page shows what will be sent, and one click sends it. No account is needed, and no character, realm or guild names are included.",
+				"/kui report reports the latest problem at any time, and 'Ask me to report K-UI errors' under User Interface turns the pop-up off.",
+			} },
+		},
+	},
+	{
 		version = "1.0.372",
 		sections = {
 			{ title = "Changes", items = {
