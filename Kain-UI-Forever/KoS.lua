@@ -103,13 +103,90 @@ function ns.MyRealm()
 	return r or "Unknown"
 end
 
+function ns.IsJunkRealm(r)
+	r = StripRealm(r)
+	if not r then return true end
+	local low = r:lower()
+	if low == "unknown" or r:find("%d") then return true end
+	return low == ns.MyRealm():lower()
+end
+
+local function Cap(s)
+	if type(s) ~= "string" or s == "" then return s end
+	local first = s:sub(1, 1)
+	if first:byte() < 128 then return first:upper() .. s:sub(2) end
+	return s
+end
+
 function ns.MyName()
 	local n = ns.PlainText(UnitName("player"))
 	return n or "Unknown"
 end
 
+function ns.ParseName(s)
+	s = ns.PlainText(s)
+	if type(s) ~= "string" then return nil end
+	local words = {}
+	for w in s:gsub("%-", " "):gmatch("%S+") do words[#words + 1] = w end
+	if not words[1] then return nil end
+	local surname
+	for i = 2, #words do
+		if not ns.IsJunkRealm(words[i]) then surname = Cap(words[i]) break end
+	end
+	return ns.ProperName(words[1]), surname
+end
+
+function ns.LearnSurname(name, surname)
+	local db = ns.db
+	if not db or type(db.people) ~= "table" then return end
+	if type(name) ~= "string" or name == "" or ns.IsJunkRealm(surname) then return end
+	surname = Cap(StripRealm(surname))
+	local k = name:lower()
+	local had = db.people[k]
+	if had == nil then
+		db.people[k] = surname
+	elseif had and had:lower() ~= surname:lower() then
+		db.people[k] = false
+	end
+end
+
+function ns.KnownSurname(name)
+	local db = ns.db
+	if not db or type(db.people) ~= "table" or type(name) ~= "string" then return nil end
+	return db.people[name:lower()] or nil
+end
+
+local mySurname
+function ns.MySurname()
+	if mySurname then return mySurname end
+	local me = ns.MyName()
+	if GetUnitName then
+		local ok, full = pcall(GetUnitName, "player", true)
+		local n, s = ns.ParseName(ok and full or nil)
+		if n and s and n:lower() == me:lower() then
+			mySurname = s
+			ns.LearnSurname(me, s)
+			return s
+		end
+	end
+	return nil
+end
+
 function ns.MyFullName()
-	return ns.MyName() .. "-" .. ns.MyRealm()
+	return ns.MyName() .. "-" .. (ns.MySurname() or ns.MyRealm())
+end
+
+function ns.IsMe(name, surname)
+	if type(name) ~= "string" or name:lower() ~= ns.MyName():lower() then return false end
+	local mine = ns.MySurname()
+	if not mine or ns.IsJunkRealm(surname) then return true end
+	return StripRealm(surname):lower() == mine:lower()
+end
+
+function ns.IsMyKey(key)
+	if type(key) ~= "string" then return false end
+	local name, rest = key:match("^([^%-]+)%-(.*)$")
+	return ns.IsMe(name or key, rest)
 end
 
 function ns.ProperName(name)
@@ -129,16 +206,28 @@ function ns.SplitName(full)
 	if not name then name = full end
 	name = ns.Clean(name, 48)
 	if not name or name:find(" ") then return nil end
-	return ns.ProperName(name), StripRealm(realm) or ns.MyRealm()
+	return ns.ProperName(name), Cap(StripRealm(realm)) or ns.MyRealm()
 end
 
 function ns.Key(name, realm)
 	return (name .. "-" .. (StripRealm(realm) or ns.MyRealm())):lower()
 end
 
+function ns.LookUp(get, name, realm)
+	local key = ns.Key(name, realm)
+	local e = get(key)
+	if e or ns.IsJunkRealm(realm) then return e, key end
+	for _, other in ipairs({ ns.Key(name, nil), (name .. "-unknown"):lower() }) do
+		e = get(other)
+		if e then return e, other end
+	end
+	return nil, key
+end
+
 function ns.FullName(name, realm)
 	if type(name) ~= "string" then return "?" end
-	return ns.ProperName(name) .. " " .. (StripRealm(realm) or ns.MyRealm())
+	if ns.IsJunkRealm(realm) then return ns.ProperName(name) end
+	return ns.ProperName(name) .. " " .. Cap(StripRealm(realm))
 end
 
 function ns.DisplayName(e)
@@ -147,7 +236,7 @@ function ns.DisplayName(e)
 end
 
 function ns.TargetName(e)
-	if e.r and e.r:lower() ~= ns.MyRealm():lower() then
+	if not ns.IsJunkRealm(e.r) then
 		return e.n .. " " .. e.r
 	end
 	return e.n
@@ -166,8 +255,10 @@ end
 
 function ns.SenderName(sender)
 	if type(sender) ~= "string" then return "?" end
-	local name, realm = sender:match("^([^%-]+)%-(.+)$")
-	return ns.FullName(name or sender, realm)
+	local name, surname = ns.ParseName(sender)
+	if not name then return "?" end
+	surname = surname or (ns.IsMe(name) and ns.MySurname()) or ns.KnownSurname(name)
+	return surname and (name .. " " .. surname) or name
 end
 
 function ns.Ago(t)
@@ -207,6 +298,7 @@ function ns.InitDB()
 	if type(db.black) ~= "table" then db.black = {} end
 	if type(db.settings) ~= "table" then db.settings = {} end
 	if type(db.pos) ~= "table" then db.pos = {} end
+	if type(db.people) ~= "table" then db.people = {} end
 	for k, v in pairs(ns.DEFAULTS) do
 		if db.settings[k] == nil then db.settings[k] = v end
 	end
@@ -224,6 +316,15 @@ function ns.InitDB()
 		if type(g) ~= "table" or type(g.n) ~= "string" or type(g.t) ~= "number" then
 			db.guilds[key] = nil
 		end
+	end
+
+	if (tonumber(db.namesFixed) or 0) < 1 then
+		for _, list in ipairs({ db.entries, db.black }) do
+			for _, e in pairs(list) do
+				if type(e.sb) == "string" then e.sb = ns.SenderName(e.sb) end
+			end
+		end
+		db.namesFixed = 1
 	end
 	ns.InvalidateHashes()
 end
@@ -957,6 +1058,7 @@ function ns.SendHello()
 	Send("H~" .. HashList(ns.BucketHashes()))
 	Send("Q~" .. ns.ToB36(ns.GuildDigest()))
 	Send("W~" .. HashList(ns.BlackHashes()))
+	ns.SendMyName()
 	return true
 end
 
@@ -982,6 +1084,13 @@ local function SendBucket(i)
 		end
 	end
 	if #chunk > 0 then Send(kind .. table.concat(chunk, "^"), i) end
+end
+
+function ns.SendMyName()
+	local surname = ns.MySurname()
+	if not surname or not IsInGuild() then return false end
+	Send("N~" .. ns.MyName() .. "~" .. surname)
+	return true
 end
 
 function ns.SendSighting(e, zone)
@@ -1049,10 +1158,7 @@ end
 
 local function IsMe(sender)
 	if type(sender) ~= "string" then return true end
-	local me = ns.MyFullName():lower()
-	local s = sender:lower()
-	if not s:find("-", 1, true) then s = s .. "-" .. ns.MyRealm():lower() end
-	return s == me
+	return ns.IsMe(ns.ParseName(sender))
 end
 
 local READERS = {
@@ -1107,7 +1213,7 @@ local function OnMessage(text, sender)
 			announced[i][digest] = true
 			if offers[i] then offers[i][digest] = true end
 
-			if inFlight[i] == digest and sender:lower() < ns.MyFullName():lower() then
+			if inFlight[i] == digest and ns.SenderName(sender):lower() < ns.SenderName(ns.MyFullName()):lower() then
 				DropQueuedBucket(i)
 				inFlight[i] = nil
 			end
@@ -1123,6 +1229,14 @@ local function OnMessage(text, sender)
 			if theirs[i] ~= mine[i] then Offer(players and i or (GUILD_BUCKET + i)) end
 		end
 
+	elseif kind == "N" then
+		local name, surname = body:match("^([^~]+)~([^~]+)$")
+		local fromName = ns.ParseName(sender)
+
+		if name and fromName and name:lower() == fromName:lower() then
+			ns.LearnSurname(fromName, PlainText(surname))
+		end
+
 	elseif kind == "S" then
 		local name, realm, zone = body:match("^([^~]+)~([^~]+)~(.*)$")
 		if name then
@@ -1135,6 +1249,8 @@ ns.On("CHAT_MSG_ADDON", function(prefix, text, channel, sender)
 	prefix, text, channel, sender = Plain(prefix), Plain(text), Plain(channel), Plain(sender)
 	if prefix ~= COMM_PREFIX or type(text) ~= "string" or channel ~= CHANNEL then return end
 	if not ns.db or IsMe(sender) then return end
+	local fromName, fromSurname = ns.ParseName(sender)
+	if fromSurname then ns.LearnSurname(fromName, fromSurname) end
 	OnMessage(text, sender)
 end)
 
@@ -1205,7 +1321,10 @@ local function GuildKeys()
 	for i = 1, math.min(count, 1000) do
 		local full = Call(GetGuildRosterInfo, i)
 		local n, r = ns.SplitName(PlainText(full))
-		if n then guildKeys[ns.Key(n, r or ns.MyRealm())] = true end
+		if n then
+			guildKeys[ns.Key(n, r or ns.MyRealm())] = true
+			ns.LearnSurname(n, r)
+		end
 	end
 	return guildKeys
 end
@@ -1215,6 +1334,8 @@ ns.On("PLAYER_GUILD_UPDATE", function() guildKeysDirty = true end)
 function ns.IsGuildmate(key)
 	return GuildKeys()[key] or false
 end
+
+function ns.ReadRoster() GuildKeys() end
 
 function ns.IsEnemy(info)
 	return info.ally == false or (info.ally == nil and info.hostile == true)
@@ -1226,7 +1347,7 @@ function ns.IsAlly(info)
 	local key = ns.Key(info.name, info.realm or ns.MyRealm())
 	if ns.allies[key] or GuildKeys()[key] then return true end
 	local who, who2 = info.name, nil
-	if info.realm and info.realm:lower() ~= ns.MyRealm():lower() then
+	if not ns.IsJunkRealm(info.realm) then
 		who, who2 = info.name .. "-" .. info.realm, info.name .. " " .. info.realm
 	end
 	if Call(UnitInParty, who) or Call(UnitInRaid, who) then return true end
@@ -1350,8 +1471,7 @@ local allyNoted = {}
 local WHERE_EVERY = 5
 
 local function Seen(info, fromCombatLog)
-	local key = ns.Key(info.name, info.realm)
-	local e = ns.Get(key)
+	local e, key = ns.LookUp(ns.Get, info.name, info.realm)
 	if info.ally then
 
 		if e and not allyNoted[key] then
@@ -1645,8 +1765,7 @@ local function OnUnitTooltip(tooltip)
 	if type(unit) ~= "string" then return end
 	local info = ns.ReadUnit(unit)
 	if not info then return end
-	local key = ns.Key(info.name, info.realm)
-	local e = ns.Get(key)
+	local e, key = ns.LookUp(ns.Get, info.name, info.realm)
 	local g = not e and not info.ally and ns.GetGuild(info.guild)
 	if e then
 		tooltip:AddLine("Kill on sight" .. (e.w and (": " .. e.w) or ""), 1, 0.15, 0.15, true)
@@ -1655,7 +1774,7 @@ local function OnUnitTooltip(tooltip)
 		tooltip:AddLine("Kill on sight: the whole guild <" .. g.n .. ">" .. (g.w and (": " .. g.w) or ""), 1, 0.15, 0.15, true)
 		tooltip:AddLine("BH&G Kill List, added by " .. ns.SenderName(g.b), 0.6, 0.6, 0.6)
 	end
-	local black = not ns.IsEnemy(info) and ns.GetBlack(key)
+	local black = not ns.IsEnemy(info) and ns.LookUp(ns.GetBlack, info.name, info.realm)
 	if black then
 		tooltip:AddLine("On the guild Blacklist: " .. (black.w or "no reason given"), 1, 0.6, 0.1, true)
 		tooltip:AddLine("BH&G Kill List, added by " .. ns.SenderName(black.b), 0.6, 0.6, 0.6)
@@ -1690,7 +1809,7 @@ local function MenuTarget(contextData)
 	if not n then return nil end
 	local server = PlainText(contextData.server)
 	if server then realm = server:gsub("[%s%-]", "") end
-	if ns.Key(n, realm) == ns.MyFullName():lower() then return nil end
+	if ns.IsMe(n, realm) then return nil end
 	return { name = n, realm = realm }
 end
 
@@ -2034,7 +2153,7 @@ local function WhyNot(info)
 	if type(info) ~= "table" or type(info.name) ~= "string" then return "that isn't a player name." end
 	local key = ns.Key(info.name, info.realm)
 	local name = ns.FullName(info.name, info.realm)
-	if key == ns.MyFullName():lower() then return "you can't put yourself on the Blacklist." end
+	if ns.IsMe(info.name, info.realm) then return "you can't put yourself on the Blacklist." end
 	if ns.IsEnemy(info) then
 		return name .. " is on the other side. The Blacklist is for players on ours; enemies go on the kill list."
 	end
@@ -2140,7 +2259,7 @@ local pending, quietUntil = nil, 0
 
 local function Left(key, info)
 	if not ns.Setting("leavePrompt") or not InDungeon() then return end
-	if ns.GetBlack(key) or ns.IsGuildmate(key) or key == ns.MyFullName():lower() then return end
+	if ns.GetBlack(key) or ns.IsGuildmate(key) or ns.IsMyKey(key) then return end
 	if pending and pending.key == key then return end
 	local now = GetTime()
 	if pending or now < quietUntil then
@@ -2165,14 +2284,13 @@ local function ReadGroup()
 	local raid = Call(IsInRaid)
 	local last, prefix = math.min(count - 1, 4), "party"
 	if raid then last, prefix = math.min(count, 40), "raid" end
-	local me = ns.MyFullName():lower()
 	for i = 1, last do
 		local unit = prefix .. i
 		local name, realm = Call(UnitName, unit)
 		if type(name) == "string" and name ~= "" and name ~= UNKNOWNOBJECT and name ~= UNKNOWN then
 			if type(realm) ~= "string" or realm == "" then realm = nil end
 			local key = ns.Key(name, realm)
-			if key ~= me then
+			if not ns.IsMe(name, realm) then
 				local _, class = Call(UnitClass, unit)
 				members[key] = { name = name, realm = realm or ns.MyRealm(), class = class, guild = Call(GetGuildInfo, unit), ally = true }
 			end
@@ -3002,7 +3120,7 @@ for i = 1, LIST_ROWS do
 		GameTooltip:AddLine(e.w or "No reason given", 1, 0.75, 0.75, true)
 		GameTooltip:AddLine("Added by " .. ns.SenderName(e.b) .. ", " .. ns.Ago(e.a), 0.6, 0.6, 0.6)
 		if e.seen then
-			GameTooltip:AddLine("Last seen " .. ns.Ago(e.seen) .. (e.sz and e.sz ~= "" and (" in " .. e.sz) or "") .. (e.sb and (" by " .. e.sb) or ""), 0.6, 0.6, 0.6, true)
+			GameTooltip:AddLine("Last seen " .. ns.Ago(e.seen) .. (e.sz and e.sz ~= "" and (" in " .. e.sz) or "") .. (e.sb and (" by " .. ns.SenderName(e.sb)) or ""), 0.6, 0.6, 0.6, true)
 		end
 		ns.AddStatsLines(GameTooltip, self.key)
 		GameTooltip:Show()
@@ -3322,7 +3440,7 @@ do
 local HELP = {
 	"/kos - open the kill list",
 	"/kos add - add your target (asks for a reason)",
-	"/kos add <name> [reason] - add someone by name (Name, or Name-Realm for someone from elsewhere)",
+	"/kos add <name> [reason] - add someone by name (Name-Surname, or just Name)",
 	"/kos remove <name> - take someone off the list (for everyone)",
 	"/kos reason <name> <reason> - change someone's reason",
 	"/kos check <name> - is this player (or guild) on the list?",
@@ -3341,6 +3459,9 @@ local HELP = {
 	"/kos plates - turn on enemy nameplates (spots enemies as soon as they're in range)",
 	"/kos options - open the options",
 	"/kos sync - compare lists with the guild now",
+	"/kos me - your own full name, and what your guild sees",
+	"/kos surname <name> - look up someone's full name (no name: your target, or you)",
+	"/kos surnames - every guildmate's full name the kill list knows",
 	"/kos test - show a test warning",
 	"/kos move - move the warning",
 	"/kos status - what the addon can see (for bug reports)",
@@ -3495,6 +3616,99 @@ local function BlackCommand(rest)
 	end
 end
 
+local function Me()
+	local raw
+	if GetUnitName then
+		local ok, full = pcall(GetUnitName, "player", true)
+		raw = ok and ns.PlainText(full) or nil
+	end
+	local surname = ns.MySurname()
+	if surname then
+		ns.Print("you are |cffffd200" .. ns.MyName() .. " " .. surname .. "|r. Your guild sees you as "
+			.. ns.MyName() .. " " .. surname .. " (sent with every sync).")
+	else
+		ns.Print("you are |cffffd200" .. ns.MyName() .. "|r; the game hasn't given your surname yet. Try again in a moment.")
+	end
+	ns.Print("the game's full name for you: \"" .. tostring(raw) .. "\"; its server name (not shown anywhere): " .. ns.MyRealm() .. ".")
+end
+
+local function Lookup(name)
+	local want = name:lower()
+	local found, order = {}, {}
+	local function Add(full, from)
+		if not found[full] then
+			found[full] = {}
+			order[#order + 1] = full
+		end
+		found[full][from] = true
+	end
+	if ns.IsMe(name) and ns.MySurname() then Add(ns.MyName() .. " " .. ns.MySurname(), "you") end
+	local okCount, count = pcall(GetNumGuildMembers or function() return 0 end)
+	count = okCount and tonumber(ns.Plain(count)) or 0
+	for i = 1, (GetGuildRosterInfo and math.min(count, 1000) or 0) do
+		local ok, full = pcall(GetGuildRosterInfo, i)
+		local n, s = ns.ParseName(ok and full or nil)
+		if n and n:lower() == want then Add(s and (n .. " " .. s) or n, "guild roster") end
+	end
+	local known = ns.KnownSurname(name)
+	if known then Add(ns.ProperName(name) .. " " .. known, "guild") end
+	local function Scan(list, label)
+		for _, e in pairs(list or {}) do
+			if type(e) == "table" and type(e.n) == "string" and e.n:lower() == want and not e.x then
+				Add(ns.FullName(e.n, e.r), label)
+			end
+		end
+	end
+	Scan(ns.db.entries, "kill list")
+	Scan(ns.db.black, "Blacklist")
+	Scan(ns.db.enemies, "seen")
+	for _, n in pairs(ns.nearby or {}) do
+		if type(n.name) == "string" and n.name:lower() == want then Add(ns.FullName(n.name, n.realm), "nearby") end
+	end
+	return found, order
+end
+
+local function Surname(rest)
+	if rest == "" then
+		local ok, isPlayer = pcall(UnitIsPlayer, "target")
+		isPlayer = ok and ns.Plain(isPlayer)
+		if not isPlayer then Me() return end
+		local okN, full = pcall(GetUnitName or UnitName, "target", true)
+		local n, s = ns.ParseName(okN and full or nil)
+		if not n then ns.Print("the game is hiding your target's name right now.") return end
+		ns.Print("your target is |cffffd200" .. (s and (n .. " " .. s) or n) .. "|r"
+			.. (s and "." or " (the game isn't giving their surname)."))
+		return
+	end
+	local name = ns.ParseName(rest)
+	if not name then ns.Print("usage: /kos surname <name>") return end
+	ns.ReadRoster()
+	local found, order = Lookup(name)
+	if #order == 0 then
+		ns.Print("no surname known for " .. name .. ". Target or mouse over them, or have them log in with the kill list on.")
+		return
+	end
+	table.sort(order)
+	for _, full in ipairs(order) do
+		local from = {}
+		for f in pairs(found[full]) do from[#from + 1] = f end
+		table.sort(from)
+		ns.Print("|cffffd200" .. full .. "|r |cff999999(" .. table.concat(from, ", ") .. ")|r")
+	end
+end
+
+local function Surnames()
+	ns.ReadRoster()
+	local out = {}
+	for first, surname in pairs(ns.db.people or {}) do
+		out[#out + 1] = ns.ProperName(first) .. (surname and (" " .. surname) or " (two people share this name)")
+	end
+	table.sort(out)
+	if #out == 0 then ns.Print("no guildmates' surnames known yet.") return end
+	ns.Print(#out .. " guildmates' full names known:")
+	for _, line in ipairs(out) do print("  " .. line) end
+end
+
 local function Handler(msg)
 	if not ns.db then return end
 	msg = (msg or ""):match("^%s*(.-)%s*$")
@@ -3565,6 +3779,12 @@ local function Handler(msg)
 		else
 			ns.Print("you need to be in a guild to sync.")
 		end
+	elseif cmd == "me" or cmd == "whoami" then
+		Me()
+	elseif cmd == "surname" or cmd == "name" then
+		Surname(rest)
+	elseif cmd == "surnames" then
+		Surnames()
 	elseif cmd == "test" then
 		ns.TestAlert()
 	elseif cmd == "move" then
