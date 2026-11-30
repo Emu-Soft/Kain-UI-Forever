@@ -42,6 +42,8 @@ function KUI.LowerText(s)
 	return s
 end
 
+KUI.ErrorLogSessionStart = time and time() or 0
+
 local MAX_ENTRIES = 15
 local MAX_AGE_DAYS = 14
 local MAX_MESSAGE = 400
@@ -147,11 +149,15 @@ local function Note(kind, msg, stackLines, times)
 			e.n = (e.n or 1) + times
 			e.l = now
 			e.v = Version()
+
+			if KUI.OnErrorNoted then pcall(KUI.OnErrorNoted, KUI, e) end
 			return
 		end
 	end
-	log[#log + 1] = { k = kind, m = msg, s = stackLines, n = times, f = now, l = now, v = Version(), w = Where(), c = Who() }
+	local entry = { k = kind, m = msg, s = stackLines, n = times, f = now, l = now, v = Version(), w = Where(), c = Who() }
+	log[#log + 1] = entry
 	if loaded then Prune(log) end
+	if KUI.OnErrorNoted then pcall(KUI.OnErrorNoted, KUI, entry) end
 end
 
 local function Capture(msg, givenStack)

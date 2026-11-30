@@ -77,4 +77,5 @@ PatchNotes.lua
 Options.lua
 KainedOptions.lua
 TooltipAnchorCache.lua
+BugReport.lua
 StressTest.lua

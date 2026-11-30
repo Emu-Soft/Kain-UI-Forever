@@ -49,6 +49,7 @@ KUI.defaults = {
 	mailAutoSubject = true,
 	levelUpScreenshot = false,
 	hideErrorText = false,
+	bugReportPrompt = true,
 
 	gcdWatch = false,
 	gcdWatchSettings = {},
@@ -837,7 +838,7 @@ end
 KUI.USER_COMMANDS = {
 	[""] = true, help = true, snapshot = true, factoryreset = true,
 	resetdrag = true, resetlootroll = true, zonebarreset = true, xpreset = true,
-	installmacros = true, weaponswap = true, linksoff = true, clearerrors = true,
+	installmacros = true, weaponswap = true, linksoff = true, clearerrors = true, report = true,
 	enabledev = true, disabledev = true, gcdw = true,
 	unlock = true, lock = true, reset = true,
 }
@@ -907,6 +908,8 @@ SlashCmdList["KAINUIFOREVER"] = function(msg)
 		KUI:LevelShotScanReport()
 	elseif command == "wowheadscan" and KUI.WowheadScanReport then
 		KUI:WowheadScanReport()
+	elseif command == "report" and KUI.OpenBugReport then
+		KUI:OpenBugReport()
 	elseif command == "clearerrors" and KUI.ClearErrorLog then
 		KUI:ClearErrorLog()
 	elseif command == "errorscan" and KUI.ErrorLogScanReport then

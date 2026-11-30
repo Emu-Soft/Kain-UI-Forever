@@ -994,6 +994,7 @@ local HELP_COMMANDS = {
 	{ "/kui", "Open the settings." },
 	{ "/kui help", "Show this list." },
 	{ "/kui snapshot", "Everything needed for a bug report: your settings, any errors from this addon, and your other addons. Copy it and send it." },
+	{ "/kui report", "Report a problem: copies a link with the latest error (no names), to paste into your browser." },
 	{ "/kui clearerrors", "Empty the list of errors in /kui snapshot (after you've sent it)." },
 	{ "/kui resetdrag", "Put windows you've dragged back where they started." },
 	{ "/kui resetlootroll", "Put loot roll windows back in their normal place." },

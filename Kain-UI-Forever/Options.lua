@@ -647,6 +647,13 @@ local function BuildPanel()
 			y1 = y1 - 26
 		end
 
+		if KUI.SetBugPromptEnabled then
+			CreateCheckbox(content, "Ask me to report K-UI errors", COL1_X, y1,
+				function() return KUI:BugPromptEnabled() end,
+				function(checked) KUI:SetBugPromptEnabled(checked) end)
+			y1 = y1 - 26
+		end
+
 		if KUI.GuildMap then
 			CreateCheckbox(content, "Show guildmates on the map", COL1_X, y1,
 				function() return KUI.GuildMap:IsEnabled() end,
