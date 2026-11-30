@@ -3,22 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>K-UI Bug Report</title>
-<meta name="description" content="File a K-UI: Forever bug report in two clicks.">
+<title>K-UI Problem Report</title>
+<meta name="description" content="Send a K-UI: Forever problem report.">
 <meta name="robots" content="noindex">
 <link rel="icon" href="clippy-normal.png">
 <style>
 :root {
-  --bg: #0b0d10;
-  --panel: #12161b;
-  --panel-2: #181d24;
+  --bg: #0d1014;
+  --panel: #151a20;
+  --panel-2: #1a2027;
   --line: #2a313b;
   --text: #e6e8eb;
   --muted: #9aa3ad;
   --accent: #33ff99;
   --accent-ink: #062016;
   --warn: #ffd100;
-  --bad: #ff6060;
+  --bad: #ff7070;
   --paper: #fffef4;
   --paper-ink: #111;
   --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
@@ -26,196 +26,139 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; }
-body {
-  background: var(--bg);
-  background-image: radial-gradient(circle at 20% 0%, #13202a 0, transparent 45%), repeating-linear-gradient(0deg, rgba(255,255,255,0.015) 0 1px, transparent 1px 3px);
-  color: var(--text);
-  font: 15px/1.5 var(--sans);
-  min-height: 100vh;
-}
-main { max-width: 860px; margin: 0 auto; padding: 24px 16px 64px; }
-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
-.brand { font: 600 13px/1 var(--mono); letter-spacing: 0.18em; text-transform: uppercase; color: var(--muted); }
+body { background: var(--bg); color: var(--text); font: 15px/1.55 var(--sans); min-height: 100vh; }
+main { max-width: 760px; margin: 0 auto; padding: 28px 16px 64px; }
+header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+.brand { font: 600 13px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
 .brand b { color: var(--accent); }
 .privacy { font-size: 12px; color: var(--muted); text-align: right; }
 
-/* Clippy and his bubble */
-.agent { display: flex; align-items: flex-end; gap: 14px; margin: 8px 0 22px; }
-.agent img { width: 96px; height: 96px; flex: none; image-rendering: auto; filter: drop-shadow(0 6px 12px rgba(0,0,0,0.5)); }
-.agent img.bob { animation: bob 2.6s ease-in-out infinite; }
-@keyframes bob { 50% { transform: translateY(-5px) rotate(-2deg); } }
+.helper { display: flex; align-items: flex-end; gap: 14px; margin: 6px 0 22px; }
+.helper img { width: 80px; height: 80px; flex: none; }
 .bubble {
   position: relative; background: var(--paper); color: var(--paper-ink);
-  border: 1px solid #222; border-radius: 12px; padding: 14px 16px; min-height: 56px; flex: 1;
-  margin-bottom: 40px; font-size: 15px; box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+  border: 1px solid #222; border-radius: 10px; padding: 12px 14px; flex: 1; margin-bottom: 30px;
 }
 .bubble::before {
-  content: ""; position: absolute; left: -9px; bottom: 18px; width: 16px; height: 16px;
+  content: ""; position: absolute; left: -8px; bottom: 16px; width: 14px; height: 14px;
   background: var(--paper); border-left: 1px solid #222; border-bottom: 1px solid #222; transform: rotate(45deg);
 }
-.bubble .caret { display: inline-block; width: 7px; height: 1em; background: #111; vertical-align: -2px; animation: blink 1s steps(1) infinite; }
-@keyframes blink { 50% { opacity: 0; } }
 
-/* Progress */
-.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 18px; }
-.step { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 8px 10px; font: 12px/1.3 var(--mono); color: var(--muted); }
-.step b { display: block; font-size: 13px; color: var(--text); }
-.step.done { border-color: var(--accent); }
-.step.done b::before { content: "\2713  "; color: var(--accent); }
-
-/* Case file */
-.file { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
-.file-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; padding: 16px 18px; border-bottom: 1px dashed var(--line); background: var(--panel-2); }
-.case-id { font: 700 22px/1.1 var(--mono); color: var(--accent); letter-spacing: 0.04em; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.card-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; padding: 14px 18px; border-bottom: 1px solid var(--line); background: var(--panel-2); }
+.case-id { font: 600 15px/1.2 var(--mono); color: var(--accent); }
 .case-mod { font-weight: 600; }
-.stamp {
-  position: absolute; right: 14px; top: 12px; transform: rotate(8deg);
-  border: 2px solid var(--bad); color: var(--bad); padding: 2px 8px; border-radius: 4px;
-  font: 700 12px/1.4 var(--mono); letter-spacing: 0.12em; opacity: 0.85;
-}
-.stamp.ok { border-color: var(--accent); color: var(--accent); }
-.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
 .fact { padding: 10px 18px; border-bottom: 1px solid var(--line); }
-.fact span { display: block; font: 11px/1.3 var(--mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.fact span { display: block; font-size: 12px; color: var(--muted); }
 .fact b { font-weight: 600; word-break: break-word; }
-.evidence { padding: 14px 18px; }
-.evidence h3 { margin: 0 0 6px; font: 600 11px/1.3 var(--mono); text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); }
-pre { margin: 0 0 12px; padding: 10px 12px; background: #07090b; border: 1px solid var(--line); border-radius: 6px; color: #d7ffe9; font: 12.5px/1.5 var(--mono); white-space: pre-wrap; word-break: break-word; }
-details { margin-bottom: 10px; }
+.details { padding: 14px 18px; }
+pre { margin: 0 0 10px; padding: 10px 12px; background: #0a0c0f; border: 1px solid var(--line); border-radius: 6px; color: #dfe6ee; font: 12.5px/1.5 var(--mono); white-space: pre-wrap; word-break: break-word; }
+details { margin-bottom: 8px; }
 summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 
-/* Form and buttons */
-label.q { display: block; margin: 18px 0 6px; font-weight: 600; }
+label.q { display: block; margin: 20px 0 6px; font-weight: 600; }
 label.q small { font-weight: 400; color: var(--muted); }
 textarea {
   width: 100%; min-height: 96px; resize: vertical; padding: 10px 12px; border-radius: 8px;
   border: 1px solid var(--line); background: var(--panel); color: var(--text); font: 14px/1.5 var(--sans);
 }
 textarea:focus, button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
-button, .btn {
+.check { margin-top: 14px; min-height: 66px; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; }
+button {
   appearance: none; border: 1px solid var(--line); background: var(--panel-2); color: var(--text);
-  padding: 10px 16px; border-radius: 8px; font: 600 14px/1.2 var(--sans); cursor: pointer; text-decoration: none;
+  padding: 10px 18px; border-radius: 8px; font: 600 14px/1.2 var(--sans); cursor: pointer;
 }
 button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-button:hover { filter: brightness(1.1); }
-.note { font-size: 13px; color: var(--muted); margin-top: 10px; }
+button:disabled { opacity: 0.55; cursor: default; }
+.link-button { background: none; border: none; padding: 4px 2px; color: var(--muted); font-weight: 400; text-decoration: underline; }
+.result { margin-top: 14px; padding: 12px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); }
+.result.ok { border-color: var(--accent); }
+.result.err { border-color: var(--bad); }
+.result a, .status a { color: var(--accent); }
 .status { margin: 0 0 16px; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); font-size: 14px; }
-.status.open { border-color: var(--warn); }
-.status.closed { border-color: var(--accent); }
-.status a { color: var(--accent); }
-.rank { display: inline-flex; align-items: center; gap: 6px; font: 600 12px/1 var(--mono); color: var(--warn); border: 1px solid #5a4a00; padding: 5px 8px; border-radius: 99px; }
+.status.warn { border-color: var(--warn); }
+.status.ok { border-color: var(--accent); }
+.extras { margin-top: 26px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
 .hidden { display: none !important; }
 footer { margin-top: 40px; font-size: 12px; color: var(--muted); text-align: center; }
 footer a { color: var(--muted); }
-@media (max-width: 560px) {
-  .agent img { width: 72px; height: 72px; }
-  .steps { grid-template-columns: 1fr; }
-  .stamp { position: static; display: inline-block; margin: 0 18px 10px; transform: rotate(-3deg); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .agent img.bob, .bubble .caret { animation: none; }
-}
+@media (max-width: 560px) { .helper img { width: 64px; height: 64px; } }
 </style>
 </head>
 <body>
 <main>
   <header>
-    <div class="brand"><b>K-UI</b> &middot; Bug Bureau</div>
-    <div class="privacy">This page runs in your browser.<br>Nothing is sent until you choose to.</div>
+    <div class="brand"><b>K-UI</b> · Problem report</div>
+    <div class="privacy">No character, realm or guild names are included.</div>
   </header>
 
-  <div class="agent">
-    <img id="clippy" class="bob" src="clippy-normal.png" alt="Clippy, the K-UI helper">
+  <div class="helper">
+    <img id="clippy" src="clippy-normal.png" alt="">
     <div class="bubble" id="bubble" aria-live="polite"></div>
   </div>
 
   <section id="report" class="hidden">
-    <div class="steps">
-      <div class="step done"><b>Caught</b>K-UI spotted it</div>
-      <div class="step done"><b>Copied</b>You brought it here</div>
-      <div class="step" id="step-file"><b>Filed</b>On the developer's desk</div>
-    </div>
-
     <div class="status hidden" id="status"></div>
 
-    <div class="file">
-      <div class="stamp" id="stamp">OPEN CASE</div>
-      <div class="file-head">
+    <div class="card">
+      <div class="card-head">
         <div class="case-id" id="f-id"></div>
         <div class="case-mod" id="f-mod"></div>
-        <div class="rank" id="f-rank"></div>
       </div>
       <div class="facts">
         <div class="fact"><span>K-UI version</span><b id="f-v"></b></div>
         <div class="fact"><span>Game build</span><b id="f-game"></b></div>
         <div class="fact"><span>Happened</span><b id="f-n"></b></div>
-        <div class="fact"><span>Situation</span><b id="f-when"></b></div>
+        <div class="fact"><span>When</span><b id="f-when"></b></div>
       </div>
-      <div class="evidence" id="evidence">
-        <h3>Evidence</h3>
+      <div class="details" id="details">
         <pre id="f-msg"></pre>
-        <details id="d-stack"><summary>Where in the code</summary><pre id="f-stack"></pre></details>
+        <details id="d-stack"><summary>Technical details</summary><pre id="f-stack"></pre></details>
         <details id="d-addons"><summary id="s-addons">Other addons</summary><pre id="f-addons"></pre></details>
       </div>
     </div>
 
-    <label class="q" for="doing">What were you doing when it happened? <small>(optional, but it helps a lot)</small></label>
-    <textarea id="doing" placeholder="e.g. I opened the auction house and clicked Post on my first group."></textarea>
+    <label class="q" for="doing">What were you doing when it happened? <small id="doing-hint">(optional, but it helps)</small></label>
+    <textarea id="doing" maxlength="2000" placeholder="For example: I opened the auction house and clicked Post."></textarea>
 
+    <div class="check" id="turnstile"></div>
     <div class="actions">
-      <button class="primary" id="b-github" type="button">File it on GitHub</button>
-      <button id="b-discord" type="button">Copy for Discord</button>
+      <button class="primary" id="b-send" type="button">Send report</button>
     </div>
-    <p class="note">GitHub opens in a new tab with everything filled in. You'll need a free GitHub account. No account? Copy it for Discord instead.</p>
+    <div class="result hidden" id="result" role="status"></div>
+
+    <div class="extras">
+      Prefer to post it yourself?
+      <button class="link-button" id="b-github" type="button">Open it on GitHub</button> or
+      <button class="link-button" id="b-discord" type="button">copy it for Discord</button>.
+    </div>
   </section>
 
   <section id="empty" class="hidden">
-    <div class="status">No case file here yet. In game, type <b>/kui report</b>, press Ctrl+C, and paste the link into this browser.</div>
-    <div class="actions"><button id="b-blank" type="button">Report a problem without a case file</button></div>
+    <div class="status">In game, type <b>/kui report</b>, copy the link with Ctrl+C and paste it into this browser.</div>
   </section>
 
-  <footer>K-UI: Forever &middot; <a href="https://github.com/Emu-Soft/Kain-UI-Forever" target="_blank" rel="noopener">GitHub</a> &middot; reports go to the public issue list</footer>
+  <footer>K-UI: Forever · <a href="https://github.com/Emu-Soft/Kain-UI-Forever/issues" target="_blank" rel="noopener">Known issues</a></footer>
 </main>
 
 <script>
 (function () {
   "use strict";
   var REPO = "Emu-Soft/Kain-UI-Forever";
+  var API = "https://report-api.emusoft.com.au";
   var STORE = "kui-report";
   var MOD = 2147483647, FACTOR = 31;
-  var RANKS = [[25, "Legendary Debugger"], [10, "Bug Whisperer"], [5, "Exterminator"], [3, "Bug Hunter"], [1, "Bug Spotter"], [0, "Recruit"]];
 
   function $(id) { return document.getElementById(id); }
+  function say(text) { $("bubble").textContent = text; }
 
-  // ---- Clippy ----
-  var typing = null;
-  function say(text, pose) {
-    if (pose) $("clippy").src = "clippy-" + pose + ".png";
-    var bubble = $("bubble");
-    if (typing) clearInterval(typing);
-    var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduce) { bubble.textContent = text; return; }
-    var i = 0;
-    bubble.textContent = "";
-    var out = document.createElement("span");
-    var caret = document.createElement("span");
-    caret.className = "caret";
-    bubble.appendChild(out);
-    bubble.appendChild(caret);
-    typing = setInterval(function () {
-      i += 2;
-      out.textContent = text.slice(0, i);
-      if (i >= text.length) { clearInterval(typing); typing = null; }
-    }, 18);
-  }
-
-  // ---- Reading the report ----
+  // ---- Reading the report (same format as the game writes) ----
   function fromBase64Url(s) {
     s = s.replace(/-/g, "+").replace(/_/g, "/");
     while (s.length % 4) s += "=";
-    var bin = atob(s);
-    var bytes = new Uint8Array(bin.length);
+    var bin = atob(s), bytes = new Uint8Array(bin.length);
     for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     return bytes;
   }
@@ -225,16 +168,13 @@ footer a { color: var(--muted); }
     return sum;
   }
   function parse(encoded) {
-    var bytes;
-    try { bytes = fromBase64Url(encoded); } catch (e) { return null; }
-    var text = new TextDecoder("utf-8").decode(bytes);
+    var text;
+    try { text = new TextDecoder("utf-8").decode(fromBase64Url(encoded)); } catch (e) { return null; }
     var m = text.match(/^([\s\S]*\n)sum=(\d+)\n$/);
-    if (!m) return null;
-    var bodyBytes = new TextEncoder().encode(m[1]);
-    if (checksum(bodyBytes) !== Number(m[2])) return null;
+    if (!m || checksum(new TextEncoder().encode(m[1])) !== Number(m[2])) return null;
     var lines = m[1].split("\n");
     if (lines[0] !== "KUIR1") return null;
-    var r = { s: [] };
+    var r = { s: [], encoded: encoded };
     for (var i = 1; i < lines.length; i++) {
       var eq = lines[i].indexOf("=");
       if (eq < 1) continue;
@@ -243,29 +183,16 @@ footer a { color: var(--muted); }
     }
     return r;
   }
-
   function load() {
-    var hash = location.hash || "";
-    var m = hash.match(/[#&]r=([A-Za-z0-9_-]+)/);
-    var report = null;
+    var m = (location.hash || "").match(/[#&]r=([A-Za-z0-9_-]+)/);
     if (m) {
-      report = parse(m[1]);
+      var report = parse(m[1]);
       if (report) { try { sessionStorage.setItem(STORE, m[1]); } catch (e) {} }
-      // Keep the address bar clean: just the site.
       if (history.replaceState) history.replaceState(null, "", location.pathname);
-      if (!report) return { broken: true };
-      return report;
+      return report || { broken: true };
     }
-    try {
-      var saved = sessionStorage.getItem(STORE);
-      if (saved) return parse(saved);
-    } catch (e) {}
+    try { var saved = sessionStorage.getItem(STORE); if (saved) return parse(saved); } catch (e) {}
     return null;
-  }
-
-  function rankFor(n) {
-    for (var i = 0; i < RANKS.length; i++) if (n >= RANKS[i][0]) return RANKS[i][1];
-    return RANKS[RANKS.length - 1][1];
   }
   function newer(a, b) {
     var pa = String(a).match(/\d+/g) || [], pb = String(b).match(/\d+/g) || [];
@@ -275,59 +202,51 @@ footer a { color: var(--muted); }
     }
     return false;
   }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
 
-  // ---- Issue text ----
-  function issueTitle(r) {
+  // ---- Text for posting it yourself ----
+  function title(r) {
     if (r.kind === "manual") return "[Report] ";
     var msg = (r.msg || "").replace(/^[\w\/]+\.lua:\d+:\s*/, "");
     if (msg.length > 80) msg = msg.slice(0, 77) + "...";
     return "[" + r.id + "] " + (r.mod || "K-UI") + ": " + msg;
   }
-  function issueBody(r, doing, limit, plain) {
+  function body(r, doing, limit, plain) {
     var out = [];
     if (r.id) out.push("**Case:** " + r.id + "  ");
     if (r.mod) out.push("**Part of K-UI:** " + r.mod + "  ");
-    out.push("**K-UI version:** " + (r.v || "?") + " · **Game:** " + (r.game || "?") + (r.lang ? " · **Language:** " + r.lang : "") + "  ");
+    out.push("**K-UI version:** " + (r.v || "?") + " · **Game:** " + (r.game || "?") + "  ");
     if (r.n) out.push("**Happened:** " + r.n + (r.n === "1" ? " time" : " times") + (r.when ? " · " + r.when : ""));
-    out.push("", "### What I was doing", doing ? doing : "_(not given)_");
+    out.push("", "### What I was doing", doing || "_(not given)_");
     if (r.msg) {
       out.push("", "### Error", "```", r.msg);
       if (r.s.length) out.push("", r.s.join("\n"));
       out.push("```");
     }
-    if (r.addons) {
-      var list = r.addons.split(", ");
-      if (plain) out.push("", "Other addons: " + r.addons);
-      else out.push("", "<details><summary>Other addons (" + list.length + ")</summary>", "", r.addons, "", "</details>");
-    }
-    if (!plain) out.push("", "<sub>Filed from the in-game report link. No character, realm or guild names are included.</sub>");
-    var body = out.join("\n");
-    if (limit && body.length > limit) body = body.slice(0, limit) + "\n\n_(cut short)_";
-    return body;
+    if (r.addons) out.push("", plain ? "Other addons: " + r.addons : "<details><summary>Other addons</summary>\n\n" + r.addons + "\n\n</details>");
+    var text = out.join("\n");
+    if (limit && text.length > limit) text = text.slice(0, limit) + "\n\n(cut short)";
+    return text;
   }
 
   // ---- Page ----
   var r = load();
   if (!r || r.broken) {
     $("empty").classList.remove("hidden");
-    if (r && r.broken) say("Hmm. That link looks cut off, so I can't read the case file. Copy it again in game (/kui report) and make sure you get all of it.", "sad");
-    else say("Hi! I'm the K-UI helper. When K-UI trips over a bug, I'll hand you a link to bring here. Got something to report already? Use the button below.", "normal");
-    $("b-blank").addEventListener("click", function () {
-      window.open("https://github.com/" + REPO + "/issues/new", "_blank", "noopener");
-    });
+    say(r && r.broken
+      ? "This link looks incomplete. Copy it again in game with /kui report and paste the whole link."
+      : "This page sends K-UI problem reports. Open it from the link K-UI gives you in game.");
     return;
   }
 
-  var copied = (Number(r.rank) || 0) + 1;
   $("report").classList.remove("hidden");
   $("f-id").textContent = r.id || "New report";
   $("f-mod").textContent = r.mod || "";
-  $("f-rank").textContent = "★ " + rankFor(copied);
   $("f-v").textContent = r.v || "?";
   $("f-game").textContent = r.game || "?";
   $("f-n").textContent = r.n ? r.n + (r.n === "1" ? " time" : " times") : "-";
-  $("f-when").textContent = r.when || "out in the world";
-  if (r.msg) $("f-msg").textContent = r.msg; else $("evidence").classList.add("hidden");
+  $("f-when").textContent = r.when || "-";
+  if (r.msg) $("f-msg").textContent = r.msg; else $("details").classList.add("hidden");
   if (r.s.length) $("f-stack").textContent = r.s.join("\n"); else $("d-stack").classList.add("hidden");
   if (r.addons) {
     $("f-addons").textContent = r.addons.split(", ").join("\n");
@@ -335,79 +254,113 @@ footer a { color: var(--muted); }
   } else $("d-addons").classList.add("hidden");
 
   if (r.kind === "manual") {
-    $("stamp").textContent = "NEW CASE";
-    say("No error on file, so you're the witness. Tell me what went wrong below, then file it.", "normal");
+    $("doing-hint").textContent = "(needed)";
+    say("Describe the problem below and send it. It goes straight to the developer.");
   } else {
-    say("Case " + r.id + ". " + (r.mod || "K-UI") + " tripped over a bug and you caught it red-handed. One more click and it's on the developer's desk.", "normal");
+    say("K-UI hit a problem in " + (r.mod || "K-UI") + ". Send this report so it can be fixed. You don't need an account.");
   }
 
-  // Already reported? Already fixed? Is there a newer version?
-  function status(html, kind) {
-    var el = $("status");
-    el.innerHTML = html;
-    el.className = "status " + (kind || "");
-  }
-  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function status(html, kind) { var el = $("status"); el.innerHTML = html; el.className = "status " + (kind || ""); }
 
-  var existing = null;
   if (r.id && window.fetch) {
     var q = encodeURIComponent('repo:' + REPO + ' "' + r.id + '" in:title type:issue');
     fetch("https://api.github.com/search/issues?q=" + q + "&sort=updated&order=desc")
       .then(function (res) { return res.ok ? res.json() : null; })
       .then(function (data) {
-        if (!data || !data.items || !data.items.length) return;
-        existing = data.items[0];
-        if (existing.state === "open") {
-          status("This case is already open: <a href=\"" + esc(existing.html_url) + "\" target=\"_blank\" rel=\"noopener\">#" + existing.number + " " + esc(existing.title) + "</a>. Adding what you were doing still helps.", "open");
-          $("b-github").textContent = "Add my sighting on GitHub";
-          say("Good news: someone already reported " + r.id + ". Add your sighting so the developer knows it's not a one-off.", "normal");
-        } else {
-          $("stamp").textContent = "CASE CLOSED";
-          $("stamp").classList.add("ok");
-          status("This one was marked fixed: <a href=\"" + esc(existing.html_url) + "\" target=\"_blank\" rel=\"noopener\">#" + existing.number + "</a>. Update K-UI to the newest version. If it still happens after updating, file it again below.", "closed");
-          say("Case " + r.id + " was already solved! Update K-UI and it should be gone. Still happening after the update? File it again and I'll reopen the investigation.", "knight");
-        }
-      })
-      .catch(function () {});
+        var item = data && data.items && data.items[0];
+        if (!item) return;
+        if (item.state === "open") status("This problem has already been reported. Sending yours adds to it and helps show how often it happens.", "warn");
+        else status("This problem was marked as fixed. Please update K-UI to the newest version. If it still happens after updating, send the report.", "ok");
+      }).catch(function () {});
     fetch("https://api.github.com/repos/" + REPO + "/releases/latest")
       .then(function (res) { return res.ok ? res.json() : null; })
       .then(function (rel) {
-        if (!rel || !rel.tag_name || !r.v || !newer(rel.tag_name, r.v)) return;
-        if (existing) return;
-        status("You're on K-UI " + esc(r.v) + " and " + esc(rel.tag_name.replace(/^v/, "")) + " is out. It might already be fixed there, but filing still helps.", "open");
-      })
-      .catch(function () {});
+        if (!rel || !rel.tag_name || !r.v || !newer(rel.tag_name, r.v) || !$("status").classList.contains("hidden")) return;
+        status("You have K-UI " + esc(r.v) + " and " + esc(rel.tag_name.replace(/^v/, "")) + " is available. It may already be fixed there.", "warn");
+      }).catch(function () {});
   }
 
-  function markFiled(how) {
-    $("step-file").classList.add("done");
-    say("Case filed" + (how ? " " + how : "") + ". Nice work, " + rankFor(copied) + ". The developer will take it from here.", "knight");
-  }
+  // ---- Sending ----
+  var token = null, widget = null, sent = false;
+  function result(html, kind) { var el = $("result"); el.innerHTML = html; el.className = "result " + kind; }
 
-  $("b-github").addEventListener("click", function () {
+  function setUpCheck(siteKey) {
+    if (!siteKey) return;
+    window.kuiTurnstileReady = function () {
+      widget = window.turnstile.render("#turnstile", {
+        sitekey: siteKey, theme: "dark",
+        callback: function (t) { token = t; },
+        "expired-callback": function () { token = null; },
+        "error-callback": function () { token = null; },
+      });
+    };
+    var s = document.createElement("script");
+    s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?onload=kuiTurnstileReady&render=explicit";
+    s.async = true;
+    document.head.appendChild(s);
+  }
+  fetch(API + "/api/config").then(function (res) { return res.json(); })
+    .then(function (cfg) {
+      if (!cfg || !cfg.ready || !cfg.turnstileSiteKey) {
+        $("b-send").disabled = true;
+        result("Sending isn't switched on yet. You can still post it yourself with the links below.", "err");
+        return;
+      }
+      setUpCheck(cfg.turnstileSiteKey);
+    })
+    .catch(function () {
+      $("b-send").disabled = true;
+      result("The report service can't be reached right now. You can still post it yourself with the links below.", "err");
+    });
+
+  $("b-send").addEventListener("click", function () {
+    if (sent) return;
     var doing = $("doing").value.trim();
-    var url;
-    if (existing && existing.state === "open") {
-      url = existing.html_url + "#new_comment_field";
-      if (navigator.clipboard) navigator.clipboard.writeText(issueBody(r, doing)).catch(function () {});
-      window.open(url, "_blank", "noopener");
-      markFiled("(details copied, paste them as a comment)");
-      return;
-    }
-    url = "https://github.com/" + REPO + "/issues/new?title=" + encodeURIComponent(issueTitle(r)) +
-      "&body=" + encodeURIComponent(issueBody(r, doing, 6000));
-    window.open(url, "_blank", "noopener");
-    markFiled("");
+    if (r.kind === "manual" && doing.length < 10) { result("Please describe the problem first.", "err"); return; }
+    if (!token) { result("Please wait for the check above to finish, then press Send report again.", "err"); return; }
+    var btn = $("b-send");
+    btn.disabled = true;
+    btn.textContent = "Sending...";
+    fetch(API + "/api/report", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ report: r.encoded, doing: doing, turnstile: token }),
+    }).then(function (res) { return res.json().then(function (d) { return { ok: res.ok, d: d }; }); })
+      .then(function (x) {
+        if (x.ok && x.d && x.d.ok) {
+          sent = true;
+          btn.textContent = "Sent";
+          say("Thank you. The report has been sent.");
+          result(x.d.action === "added"
+            ? "Sent. It was added to the existing report: <a href=\"" + esc(x.d.url) + "\" target=\"_blank\" rel=\"noopener\">#" + Number(x.d.number) + "</a>."
+            : "Sent as <a href=\"" + esc(x.d.url) + "\" target=\"_blank\" rel=\"noopener\">#" + Number(x.d.number) + "</a>. You can follow it there if you like.", "ok");
+          try { sessionStorage.removeItem(STORE); } catch (e) {}
+        } else {
+          throw new Error((x.d && x.d.error) || "The report couldn't be sent.");
+        }
+      })
+      .catch(function (e) {
+        btn.disabled = false;
+        btn.textContent = "Send report";
+        result(esc(e.message || "The report couldn't be sent.") + " You can also post it yourself with the links below.", "err");
+        token = null;
+        if (widget !== null && window.turnstile) window.turnstile.reset(widget);
+      });
   });
 
-  $("b-discord").addEventListener("click", function () {
-    var text = "**K-UI bug report**\n" + issueBody(r, $("doing").value.trim(), 1800, true);
-    var done = function () { $("b-discord").textContent = "Copied!"; markFiled("(paste it in Discord)"); };
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(done, function () { fallbackCopy(text); done(); });
-    } else { fallbackCopy(text); done(); }
+  // ---- Posting it yourself ----
+  $("b-github").addEventListener("click", function () {
+    var url = "https://github.com/" + REPO + "/issues/new?title=" + encodeURIComponent(title(r)) +
+      "&body=" + encodeURIComponent(body(r, $("doing").value.trim(), 6000));
+    window.open(url, "_blank", "noopener");
   });
-  function fallbackCopy(text) {
+  $("b-discord").addEventListener("click", function () {
+    var text = "**K-UI problem report**\n" + body(r, $("doing").value.trim(), 1800, true);
+    var done = function () { $("b-discord").textContent = "copied"; };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, function () { fallback(text); done(); });
+    else { fallback(text); done(); }
+  });
+  function fallback(text) {
     var t = document.createElement("textarea");
     t.value = text; document.body.appendChild(t); t.select();
     try { document.execCommand("copy"); } catch (e) {}
