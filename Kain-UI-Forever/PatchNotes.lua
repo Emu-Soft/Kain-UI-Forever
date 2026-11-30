@@ -2,6 +2,14 @@ local addonName, KUI = ...
 
 local PATCH_NOTES = {
 	{
+		version = "1.0.371",
+		sections = {
+			{ title = "New", items = {
+				"Guildmates on your map. Guild members who run K-UI or the BH&G Kill List show as class-coloured dots on the world map and minimap, updated once a second, and they see you. Nothing is shared inside dungeons, raids, battlegrounds or arenas. It works with OpenMap's map, and guildmates who use Zmap see you and show on yours. Turn it off in the options (Show guildmates on the map) or with /gmap off; /gmap status shows who is sharing.",
+			} },
+		},
+	},
+	{
 		version = "1.0.370",
 		sections = {
 			{ title = "New", items = {
