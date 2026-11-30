@@ -28,11 +28,6 @@ local MODULES = {
 	{ "^Snapshot", "Snapshot" }, { "^Core", "Core" },
 }
 
-local RANKS = {
-	{ 25, "Legendary Debugger" }, { 10, "Bug Whisperer" }, { 5, "Exterminator" },
-	{ 3, "Bug Hunter" }, { 1, "Bug Spotter" }, { 0, "Recruit" },
-}
-
 local function Plain(v) return v ~= nil and not (issecretvalue and issecretvalue(v)) end
 
 local function Say(msg)
@@ -45,16 +40,7 @@ local function Memory()
 	if type(db.bugReports) ~= "table" then db.bugReports = {} end
 	local m = db.bugReports
 	if type(m.sent) ~= "table" then m.sent = {} end
-	m.copied = tonumber(m.copied) or 0
 	return m
-end
-
-function KUI:BugReportRank(count)
-	count = tonumber(count) or Memory().copied
-	for _, r in ipairs(RANKS) do
-		if count >= r[1] then return r[2] end
-	end
-	return RANKS[#RANKS][2]
 end
 
 local function Version()
@@ -190,7 +176,6 @@ function KUI:BuildBugReport(entry, withStack)
 	else
 		add("kind", "manual")
 	end
-	add("rank", Memory().copied)
 	add("addons", table.concat(OtherAddons(), ", "))
 	if entry then
 		add("msg", entry.m)
@@ -297,13 +282,13 @@ end
 local function ShowBox(title, link, onCopied)
 	box = box or BuildBox()
 	box.title:SetText(title)
-	box.hint:SetText("Press |cffffd100Ctrl+C|r to copy this link, then paste it into your web browser's address bar.")
+	box.hint:SetText("Press |cffffd100Ctrl+C|r to copy the link, then paste it into your web browser.")
 	box.link = link
 	box.copied = false
 	box.onCopied = function()
 		if box.copied then return end
 		box.copied = true
-		box.hint:SetText("|cff33ff99Copied!|r Now paste it into your web browser's address bar.")
+		box.hint:SetText("|cff33ff99Copied.|r Paste it into your web browser to send the report.")
 		if onCopied then onCopied() end
 	end
 	box:Show()
@@ -339,68 +324,32 @@ local muted = {}
 local function OpenReport(entry)
 	local id = entry and KUI:BugId(entry) or nil
 	local link = KUI:BugReportLink(entry)
-	local title = id and ("Report case " .. id) or "Report a problem"
+	local title = id and ("Report " .. id) or "Report a problem"
 	ShowBox(title, link, function()
-		local m = Memory()
-		m.copied = m.copied + 1
-		if id then m.sent[id] = Version() end
-		Shown({
-			pose = "knight",
-			text = string.format("Copied! Paste it into your browser to file %s.\n\nBug Hunter rank: %s.",
-				id and ("case " .. id) or "your report", KUI:BugReportRank(m.copied)),
-		})
-		HideLater(12)
+		if id then Memory().sent[id] = Version() end
+		Shown({ pose = "normal", text = "Copied. Paste it into your web browser to send the report." })
+		HideLater(8)
 	end)
-	Shown({
-		pose = "knight",
-		text = "Press Ctrl+C, then paste it into your browser. I'll stand guard right here.",
-	})
+	Shown({ pose = "normal", text = "Copy the link with Ctrl+C, then open it in your web browser." })
 end
 
-local Prompt
-
-local function LetItGo(entry)
-	muted[KUI:BugId(entry)] = true
-	Shown({ pose = "sad", text = "Fine. I'll keep it in the files.\n\n/kui report brings the case back whenever you're ready." })
-	HideLater(7)
-end
-
-local function SecondChance(entry, module, id)
-	Shown({
-		pose = "sad",
-		text = string.format("You closed me mid-case. The bug is still loose in %s, and it'll bite someone else next.\n\nCase %s. Last chance?", module, id),
+local Prompt = function(entry)
+	local module, id = KUI:BugModule(entry), KUI:BugId(entry)
+	local shown = Shown({
+		pose = "normal",
+		text = string.format("K-UI hit a problem in %s.\n\nSend a report so it can be fixed? It takes a few seconds and includes no personal details.", module),
 		buttons = {
-			{ text = "Report it", onClick = function() OpenReport(entry) end },
-			{ text = "Let it go", onClick = function() LetItGo(entry) end },
+			{ text = "Send report", onClick = function() OpenReport(entry) end },
+			{ text = "Not now", onClick = function()
+				muted[id] = true
+				Shown({ pose = "normal", text = "You can send it later with /kui report." })
+				HideLater(6)
+			end },
 		},
 		onClose = function() muted[id] = true end,
 	})
-end
-
-Prompt = function(entry)
-	local module, id = KUI:BugModule(entry), KUI:BugId(entry)
-	local times = tonumber(entry.n) or 1
-	local shown = Shown({
-		pose = "normal",
-		text = string.format("It looks like %s just tripped over a bug%s.\n\nCase %s. Two clicks puts it on the developer's desk, with no names attached. Help me pin it?",
-			module, times > 1 and (" (" .. times .. " times)") or "", id),
-		buttons = {
-			{ text = "Report it", onClick = function() OpenReport(entry) end },
-			{ text = "Not now", onClick = function()
-				Shown({ pose = "normal", text = "No problem. It's filed.\n\n/kui report brings the case back whenever you're ready." })
-				HideLater(7)
-			end },
-		},
-		onClose = function()
-			if C_Timer and C_Timer.After then
-				C_Timer.After(0.3, function() SecondChance(entry, module, id) end)
-			else
-				SecondChance(entry, module, id)
-			end
-		end,
-	})
 	if not shown then
-		Say(string.format("caught a bug in %s (case %s). Type |cffffd100/kui report|r to send it: it takes ten seconds.", module, id))
+		Say(string.format("hit a problem in %s. Type |cffffd100/kui report|r to send a report.", module))
 	end
 end
 
@@ -474,7 +423,7 @@ function KUI:OpenBugReport()
 		OpenReport(newest)
 	else
 		OpenReport(nil)
-		Shown({ pose = "normal", text = "No K-UI errors on file. Spotted something odd anyway? Copy the link and tell me about it on the page." })
+		Shown({ pose = "normal", text = "No K-UI errors recorded. You can still use the link to describe a problem." })
 	end
 end
 
