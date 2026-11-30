@@ -2,6 +2,20 @@ local addonName, KUI = ...
 
 local PATCH_NOTES = {
 	{
+		version = "1.0.370",
+		sections = {
+			{ title = "New", items = {
+				"K-Lift (type /kl), a quiet DPS coach. It notes the buttons you press in each fight and, once the fight ends, your damage from each spell. Its window compares the fight with your own best and usual fights of the same kind, shows your pauses, time at full energy and opening moves, and gives up to three tips with how much DPS each is worth. /kl off stops it recording.",
+				"K-Lift's Lab (type /kl lab A, then /kl lab B): try two ways of playing on a target dummy and K-Lift tells you which one does more damage, and whether the difference is real or just luck.",
+				"/kl sim works out which rotation and opener do the most damage for your character as it is right now, at fight lengths from 15 seconds to 2 minutes (/kl sim trash for open-world mobs). Rogues first; more classes are coming.",
+				"/kos me shows your full name as the guild sees it, /kos surname <name> looks up someone's surname (with no name, your target's), and /kos surnames lists every guildmate's full name the Kill List knows.",
+			} },
+			{ title = "Fixed", items = {
+				"Kill List: names show the player's real surname. Before, your own name showed with the server's code name (like CAMWOWAU1Realm2PvP) and guildmates' names had a stray \"Unknown\" on the end. Each player's Kill List now tells the guild their own full name, and older entries are tidied up.",
+			} },
+		},
+	},
+	{
 		version = "1.0.369",
 		sections = {
 			{ title = "New", items = {
