@@ -2,6 +2,14 @@ local addonName, KUI = ...
 
 local PATCH_NOTES = {
 	{
+		version = "1.0.372",
+		sections = {
+			{ title = "Changes", items = {
+				"Guildmates in your party or raid no longer get a guild map dot: the game's own group markers follow them more closely. Everyone else in the guild still shows as before.",
+			} },
+		},
+	},
+	{
 		version = "1.0.371",
 		sections = {
 			{ title = "New", items = {
