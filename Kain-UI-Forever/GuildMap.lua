@@ -346,7 +346,9 @@ end
 
 local function NewPin(parent, levelAbove)
 	local pin = CreateFrame("Frame", nil, parent)
-	pin:SetFrameLevel((parent:GetFrameLevel() or 0) + levelAbove)
+	if not (InCombatLockdown and InCombatLockdown()) then
+		pcall(pin.SetFrameLevel, pin, (parent:GetFrameLevel() or 0) + levelAbove)
+	end
 	pin.ring = pin:CreateTexture(nil, "OVERLAY", nil, 6)
 	pin.ring:SetAllPoints(pin)
 	pin.ring:SetTexture(DOT)
@@ -372,6 +374,26 @@ end
 
 local worldPins, worldUpdater = {}, nil
 
+local function OpenMapStitched()
+	local api = _G.OpenMapAPI
+	return type(api) == "table" and api.major == 1 and type(api.IsStitched) == "function"
+		and Call(api.IsStitched) == true and api or nil
+end
+
+local function OnOpenMap(api, e, hostMap)
+	local u, v = Call(api.WorldFromMap, e.map, e.x, e.y)
+	if type(u) ~= "number" or type(v) ~= "number" then return nil end
+	local x, y = Call(api.MapFromWorld, hostMap, u, v)
+	if type(x) ~= "number" or type(y) ~= "number" then return nil end
+	return x, y
+end
+
+local function Lift(pin, level)
+	if level and pin:GetFrameLevel() <= level and not (InCombatLockdown and InCombatLockdown()) then
+		pcall(pin.SetFrameLevel, pin, level + 5)
+	end
+end
+
 local function PlaceWorld()
 	local map = WorldMapFrame
 	local canvas = map and Call(map.GetCanvas, map)
@@ -381,15 +403,26 @@ local function PlaceWorld()
 		local w, h = canvas:GetWidth(), canvas:GetHeight()
 		local scale = Plain(Call(map.GetCanvasScale, map))
 		if type(scale) ~= "number" or scale <= 0 then scale = 1 end
+		local openMap = OpenMapStitched()
+		local artTop = openMap and Call(openMap.ArtTopLevel)
+		if type(artTop) ~= "number" then artTop = nil end
 		for _, e in pairs(members) do
-			local x, y = OnMap(e, shown)
-			if x and x >= 0 and x <= 1 and y >= 0 and y <= 1 then
+			local x, y, inView
+			if openMap then
+				x, y = OnOpenMap(openMap, e, shown)
+				inView = x and x >= -4 and x <= 5 and y >= -4 and y <= 5
+			else
+				x, y = OnMap(e, shown)
+				inView = x and x >= 0 and x <= 1 and y >= 0 and y <= 1
+			end
+			if inView then
 				used = used + 1
 				local pin = worldPins[used]
 				if not pin then
 					pin = NewPin(canvas, 500)
 					worldPins[used] = pin
 				end
+				Lift(pin, artTop)
 				pin:ClearAllPoints()
 				pin:SetPoint("CENTER", canvas, "TOPLEFT", x * w, -y * h)
 				ShowPin(pin, e, WORLD_PIN / scale)
