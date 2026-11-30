@@ -348,6 +348,42 @@ function GM:OnMessage(prefix, text, channel, sender)
 	dirtyWorld, dirtyMini = true, true
 end
 
+local grouped = {}
+
+local function AddName(set, name)
+	name = Plain(name)
+	if type(name) ~= "string" or name == "" then return end
+	set[name] = true
+	set[(name:gsub(" ", "-"))] = true
+end
+
+local function ReadGroup()
+	local set = {}
+	local raid = Plain(Call(IsInRaid)) == true
+	local count = raid and (Plain(Call(GetNumGroupMembers)) or 0) or 4
+	if type(count) ~= "number" then count = 0 end
+	for i = 1, math.min(count, 40) do
+		local unit = (raid and "raid" or "party") .. i
+		if Plain(Call(UnitExists, unit)) == true then
+			AddName(set, Call(GetUnitName, unit, true))
+			local name, realm = Call(UnitName, unit)
+			name, realm = Plain(name), Plain(realm)
+			if type(name) == "string" and name ~= "" then
+				AddName(set, name)
+				if type(realm) == "string" and realm ~= "" then AddName(set, name .. "-" .. realm:gsub(" ", "")) end
+			end
+		end
+	end
+	grouped = set
+	dirtyWorld, dirtyMini = true, true
+end
+GM.ReadGroup = ReadGroup
+
+local function InMyGroup(sender)
+	return grouped[sender] == true or grouped[(sender:gsub(" ", "-"))] == true
+end
+GM.InMyGroup = InMyGroup
+
 local function OnMap(e, mapID)
 	if e.map == mapID then return e.x, e.y end
 	e.conv = e.conv or {}
@@ -484,9 +520,11 @@ local function PlaceWorld()
 		local openMap = OpenMapStitched()
 		local artTop = openMap and Call(openMap.ArtTopLevel)
 		if type(artTop) ~= "number" then artTop = nil end
-		for _, e in pairs(members) do
+		for who, e in pairs(members) do
 			local x, y, inView
-			if openMap then
+			if InMyGroup(who) then
+				inView = false
+			elseif openMap then
 				x, y = OnOpenMap(openMap, e, shown)
 				inView = x and x >= -4 and x <= 5 and y >= -4 and y <= 5
 			else
@@ -545,9 +583,9 @@ local function PlaceMini()
 			facing = Plain(Call(GetPlayerFacing))
 			if type(facing) ~= "number" then radius = nil end
 		end
-		for _, e in pairs(members) do
+		for who, e in pairs(members) do
 			local x, y
-			if radius then x, y = OnMap(e, pm) end
+			if radius and not InMyGroup(who) then x, y = OnMap(e, pm) end
 			if x then
 				local east, north = (x - px) * ww, (py - y) * wh
 				if facing then
@@ -631,8 +669,9 @@ function GM:Status()
 		Print(string.format("Zmap users in the guild: also sending Zmap's line (%d sent, %d received).", stats.zmapSent, stats.zmapReceived))
 	end
 	local list = {}
-	for _, e in pairs(members) do
-		list[#list + 1] = string.format("%s (%s, %s)", e.name, MapName(e.map), Ago(e.at))
+	for who, e in pairs(members) do
+		list[#list + 1] = string.format("%s (%s, %s%s)", e.name, MapName(e.map), Ago(e.at),
+			InMyGroup(who) and ", in your group" or "")
 	end
 	table.sort(list)
 	Print(#list > 0 and ("guildmates on the map: " .. table.concat(list, ", ")) or "no guildmates sharing right now.")
@@ -686,6 +725,9 @@ local function Start()
 	end
 	Register("CHAT_MSG_ADDON")
 	Register("ADDON_LOADED")
+	Register("GROUP_ROSTER_UPDATE")
+	Register("PLAYER_ENTERING_WORLD")
+	ReadGroup()
 	SetUpWorldMap()
 	SetUpMinimap()
 	if C_Timer and C_Timer.NewTicker then
@@ -700,6 +742,8 @@ events:SetScript("OnEvent", Guard("event", function(_, event, ...)
 		GM:OnMessage(...)
 	elseif event == "ADDON_LOADED" then
 		SetUpWorldMap()
+	elseif event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_ENTERING_WORLD" then
+		ReadGroup()
 	end
 end))
 Register("PLAYER_LOGIN")
