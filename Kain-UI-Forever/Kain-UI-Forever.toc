@@ -64,6 +64,7 @@ KMarketGroups.lua
 KMarketCrafting.lua
 StunFix.lua
 KoS.lua
+GuildMap.lua
 GCDWatch\Core.lua
 GCDWatch\Flash.lua
 GCDWatch\Plates.lua
