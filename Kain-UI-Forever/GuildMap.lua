@@ -18,7 +18,7 @@ local DOT = "Interface\\CHARACTERFRAME\\TempPortraitAlphaMask"
 
 local MINIMAP_YARDS = { [0] = 466 + 2 / 3, 400, 333 + 1 / 3, 266 + 2 / 3, 200, 133 + 1 / 3 }
 
-local GM = { stats = { sent = 0, failed = 0, throttled = 0, received = 0, lastResult = "none" } }
+local GM = { stats = { sent = 0, failed = 0, throttled = 0, received = 0, lastResult = "none", zmapSent = 0, zmapReceived = 0 } }
 if type(host) == "table" then host.GuildMap = GM end
 
 local registry = _G.BHGGuildMap
@@ -152,15 +152,19 @@ end
 local blockedUntil = 0
 local lastSentText, lastSentAt = nil, -math.huge
 
-local function Send(text)
+local function Send(text, prefix)
 	local send = C_ChatInfo and C_ChatInfo.SendAddonMessage
 	if not send or Now() < blockedUntil then return false end
-	local ok, result = pcall(send, PREFIX, text, "GUILD")
+	local ok, result = pcall(send, prefix or PREFIX, text, "GUILD")
 	local name = ok and ResultName(Plain(result)) or "Error"
 	stats.lastResult = name
 	if name == "Success" then
-		stats.sent = stats.sent + 1
-		lastSentText, lastSentAt = text, Now()
+		if prefix then
+			stats.zmapSent = stats.zmapSent + 1
+		else
+			stats.sent = stats.sent + 1
+			lastSentText, lastSentAt = text, Now()
+		end
 		return true
 	end
 	if name:find("Throttle") then
@@ -194,6 +198,50 @@ local function SendGone()
 	if not InGuild() then shared = false end
 end
 
+local ZMAP_PREFIX = "Zmap"
+local ZMAP_LISTEN = 10 * 60
+local ZMAP_KEEPALIVE = 30
+local ZMAP_STALE = 75
+local zmapHeardAt, zmapAsked = -math.huge, false
+local zmapLast = { map = nil, x = nil, y = nil, at = -math.huge }
+
+local function ZonePosition(mapID)
+	local zoneType = (Enum and Enum.UIMapType and Enum.UIMapType.Zone) or 3
+	local found = false
+	for _ = 1, 6 do
+		local info = Plain(Call(C_Map.GetMapInfo, mapID))
+		if type(info) ~= "table" then return nil end
+		local kind = Plain(info.mapType)
+		if kind == nil or kind == zoneType then
+			found = true
+			break
+		end
+		if type(kind) == "number" and kind < zoneType then return nil end
+		mapID = Plain(info.parentMapID)
+		if type(mapID) ~= "number" or mapID <= 0 then return nil end
+	end
+	if not found then return nil end
+	local x, y = XY(Call(C_Map.GetPlayerMapPosition, mapID, "player"))
+	if not x or (x == 0 and y == 0) then return nil end
+	return mapID, x, y
+end
+
+local function SendZmap(mapID)
+	if Now() - zmapHeardAt > ZMAP_LISTEN then return end
+	local zm, zx, zy = ZonePosition(mapID)
+	if not zm then return end
+	local now = Now()
+	local moved = zm ~= zmapLast.map or math.abs(zx - (zmapLast.x or 0)) > 0.0005 or math.abs(zy - (zmapLast.y or 0)) > 0.0005
+	if not (moved or zmapAsked or now - zmapLast.at >= ZMAP_KEEPALIVE - 0.01) then return end
+	local level = Plain(Call(UnitLevel, "player"))
+	if type(level) ~= "number" then level = 0 end
+	local text = string.format("P\t%d\t%.4f\t%.4f\t%d\t%s", zm, zx, zy, level, myClass)
+	if Send(text, ZMAP_PREFIX) then
+		zmapLast.map, zmapLast.x, zmapLast.y, zmapLast.at = zm, zx, zy, now
+		zmapAsked = false
+	end
+end
+
 local Prune
 
 local function Tick()
@@ -207,6 +255,7 @@ local function Tick()
 	local mapID, x, y = MyPosition()
 	local xi, yi = math.floor(x * SCALE + 0.5), math.floor(y * SCALE + 0.5)
 	local now = Now()
+	SendZmap(mapID)
 	if mapID == last.map and xi == last.x and yi == last.y and now - last.at < KEEPALIVE - 0.01 then return end
 	if Send(string.format("P:%s:%d:%d:%d:%s", PROTO, mapID, xi, yi, myClass)) then
 		last.map, last.x, last.y, last.at = mapID, xi, yi, now
@@ -226,7 +275,7 @@ end
 function Prune()
 	local now = Now()
 	for who, e in pairs(members) do
-		if now - e.at > STALE then
+		if now - e.at > (e.ttl or STALE) then
 			members[who] = nil
 			dirtyWorld, dirtyMini = true, true
 		end
@@ -239,10 +288,39 @@ local function CountMembers()
 	return n
 end
 
+local function OnZmap(text, sender)
+	local kind, rest = text:match("^(%u)\t?(.*)$")
+	if kind == "Q" then
+		zmapHeardAt, zmapAsked = Now(), true
+		return
+	end
+	if kind ~= "P" then return end
+	local m, xs, ys, cls = rest:match("^(%d+)\t([%d%.]+)\t([%d%.]+)\t%d*\t?(%u*)")
+	m, xs, ys = tonumber(m), tonumber(xs), tonumber(ys)
+	if not (m and xs and ys) or m < 1 or m >= 1000000 or xs > 1 or ys > 1 then return end
+	zmapHeardAt = Now()
+	stats.zmapReceived = stats.zmapReceived + 1
+	local e = members[sender]
+	if e and e.ttl == nil and Now() - e.at <= STALE then return end
+	if not e then
+		if CountMembers() >= MAX_MEMBERS then return end
+		e = { name = (sender:gsub("%-", " ")) }
+		members[sender] = e
+	end
+	e.map, e.x, e.y, e.at, e.conv, e.ttl = m, xs, ys, Now(), nil, ZMAP_STALE
+	e.class = cls ~= "" and cls or nil
+	dirtyWorld, dirtyMini = true, true
+end
+
 function GM:OnMessage(prefix, text, channel, sender)
-	if Plain(prefix) ~= PREFIX or Plain(channel) ~= "GUILD" then return end
+	prefix = Plain(prefix)
+	if (prefix ~= PREFIX and prefix ~= ZMAP_PREFIX) or Plain(channel) ~= "GUILD" then return end
 	text, sender = Plain(text), Plain(sender)
 	if type(text) ~= "string" or type(sender) ~= "string" or sender == "" then return end
+	if prefix == ZMAP_PREFIX then
+		if not myNames[sender] and not myNames[(sender:gsub(" ", "-"))] then OnZmap(text, sender) end
+		return
+	end
 	if IsMe(sender, text) then return end
 	local kind, proto, rest = text:match("^(%u):(%d+):?(.*)$")
 	if proto ~= PROTO then return end
@@ -265,7 +343,7 @@ function GM:OnMessage(prefix, text, channel, sender)
 		e = { name = (sender:gsub("%-", " ")) }
 		members[sender] = e
 	end
-	e.map, e.x, e.y, e.at, e.conv = m, xs / SCALE, ys / SCALE, Now(), nil
+	e.map, e.x, e.y, e.at, e.conv, e.ttl = m, xs / SCALE, ys / SCALE, Now(), nil, nil
 	e.class = cls ~= "" and cls or nil
 	dirtyWorld, dirtyMini = true, true
 end
@@ -549,6 +627,9 @@ function GM:Status()
 	end
 	Print(string.format("sent %d, throttled %d, failed %d, received %d; last send: %s.",
 		stats.sent, stats.throttled, stats.failed, stats.received, stats.lastResult))
+	if Now() - zmapHeardAt <= ZMAP_LISTEN or stats.zmapSent > 0 then
+		Print(string.format("Zmap users in the guild: also sending Zmap's line (%d sent, %d received).", stats.zmapSent, stats.zmapReceived))
+	end
 	local list = {}
 	for _, e in pairs(members) do
 		list[#list + 1] = string.format("%s (%s, %s)", e.name, MapName(e.map), Ago(e.at))
@@ -601,6 +682,7 @@ local function Start()
 	LearnMe()
 	if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then
 		pcall(C_ChatInfo.RegisterAddonMessagePrefix, PREFIX)
+		pcall(C_ChatInfo.RegisterAddonMessagePrefix, ZMAP_PREFIX)
 	end
 	Register("CHAT_MSG_ADDON")
 	Register("ADDON_LOADED")
