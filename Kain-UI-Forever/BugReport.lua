@@ -490,3 +490,9 @@ login:SetScript("OnEvent", function(self)
 		end
 	end
 end)
+
+function KUI:BugReportTest()
+	local entry = { k = "error", m = "BugReport.lua:1: test report from /kui bugtest (not a real bug)",
+		s = { "BugReport.lua:1: in function 'BugReportTest'" }, n = 1, l = time and time() or 0 }
+	Prompt(entry)
+end

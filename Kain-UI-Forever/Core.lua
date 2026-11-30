@@ -910,6 +910,8 @@ SlashCmdList["KAINUIFOREVER"] = function(msg)
 		KUI:WowheadScanReport()
 	elseif command == "report" and KUI.OpenBugReport then
 		KUI:OpenBugReport()
+	elseif command == "bugtest" and KUI.BugReportTest then
+		KUI:BugReportTest()
 	elseif command == "clearerrors" and KUI.ClearErrorLog then
 		KUI:ClearErrorLog()
 	elseif command == "errorscan" and KUI.ErrorLogScanReport then
