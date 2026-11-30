@@ -366,6 +366,8 @@ footer a { color: var(--muted); }
     try { document.execCommand("copy"); } catch (e) {}
     document.body.removeChild(t);
   }
+  // A new link pasted into the same tab only changes the #part: start over with it.
+  window.addEventListener("hashchange", function () { if (/[#&]r=/.test(location.hash)) location.reload(); });
 })();
 </script>
 </body>
