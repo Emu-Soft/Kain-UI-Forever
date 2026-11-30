@@ -494,5 +494,13 @@ end)
 function KUI:BugReportTest()
 	local entry = { k = "error", m = "BugReport.lua:1: test report from /kui bugtest (not a real bug)",
 		s = { "BugReport.lua:1: in function 'BugReportTest'" }, n = 1, l = time and time() or 0 }
-	Prompt(entry)
+	if not KUI.ShowHelper then
+		Say("bug test: the helper isn't loaded (TooltipAnchorCache.lua missing or failed), so you get this chat line instead.")
+	end
+	local ok, err = pcall(Prompt, entry)
+	if ok then
+		Say("bug test: case " .. KUI:BugId(entry) .. " sent to the helper" .. (KUI.ShowHelper and "." or " (chat line only)."))
+	else
+		Say("bug test failed: " .. tostring(err))
+	end
 end

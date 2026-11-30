@@ -838,7 +838,7 @@ end
 KUI.USER_COMMANDS = {
 	[""] = true, help = true, snapshot = true, factoryreset = true,
 	resetdrag = true, resetlootroll = true, zonebarreset = true, xpreset = true,
-	installmacros = true, weaponswap = true, linksoff = true, clearerrors = true, report = true,
+	installmacros = true, weaponswap = true, linksoff = true, clearerrors = true, report = true, bugtest = true,
 	enabledev = true, disabledev = true, gcdw = true,
 	unlock = true, lock = true, reset = true,
 }
