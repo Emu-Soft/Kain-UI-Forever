@@ -646,6 +646,13 @@ local function BuildPanel()
 				function(checked) KUI:SetHideErrorText(checked) end)
 			y1 = y1 - 26
 		end
+
+		if KUI.GuildMap then
+			CreateCheckbox(content, "Show guildmates on the map", COL1_X, y1,
+				function() return KUI.GuildMap:IsEnabled() end,
+				function(checked) KUI.GuildMap:SetEnabled(checked) end)
+			y1 = y1 - 26
+		end
 	end
 
 	if KUI.SetPlaterStyle then
