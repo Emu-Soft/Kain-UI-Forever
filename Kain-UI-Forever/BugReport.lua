@@ -28,6 +28,18 @@ local MODULES = {
 	{ "^Snapshot", "Snapshot" }, { "^Core", "Core" },
 }
 
+local GAME_AREAS = {
+	{ "LFG", "Group Finder" }, { "GroupFinder", "Group Finder" }, { "PVP", "PvP window" },
+	{ "Communities", "Guild window" }, { "Guild", "Guild window" }, { "Auction", "Auction House" },
+	{ "Profession", "Professions" }, { "TradeSkill", "Professions" }, { "Mail", "Mail" },
+	{ "NamePlate", "Nameplates" }, { "UnitFrame", "Unit Frames" }, { "PartyFrame", "Unit Frames" },
+	{ "TargetFrame", "Unit Frames" }, { "ActionBar", "Action Bars" }, { "Chat", "Chat" },
+	{ "Map", "Map" }, { "Quest", "Quests" }, { "Bag", "Bags" }, { "Container", "Bags" },
+	{ "Merchant", "Vendor" }, { "Loot", "Loot" }, { "Tooltip", "Tooltips" }, { "EditMode", "Edit Mode" },
+	{ "Settings", "Game Settings" }, { "Macro", "Macros" }, { "Talent", "Talents" },
+	{ "Spellbook", "Spellbook" }, { "Character", "Character window" }, { "Calendar", "Calendar" },
+}
+
 local function Plain(v) return v ~= nil and not (issecretvalue and issecretvalue(v)) end
 
 local function Say(msg)
@@ -61,17 +73,31 @@ end
 
 local function FileOf(entry)
 	local function find(text)
-		if type(text) ~= "string" then return nil end
-		return text:match("([%w_]+[/\\][%w_]+)%.lua") or text:match("([%w_]+)%.lua")
+		if type(text) ~= "string" or text:find("Blizzard_") then return nil end
+		return text:match("^([%w_]+[/\\][%w_]+)%.lua") or text:match("^([%w_]+)%.lua")
 	end
 	local file = find(entry.m)
 	if not file and type(entry.s) == "table" then file = find(entry.s[1]) end
 	return file and file:gsub("\\", "/") or nil
 end
 
+local function GameArea(entry)
+	local texts = { entry.m }
+	if type(entry.t) == "table" then for _, l in ipairs(entry.t) do texts[#texts + 1] = l end end
+	for _, text in ipairs(texts) do
+		local name = type(text) == "string" and text:match("Blizzard_[%w_]+")
+		if name then
+			for _, a in ipairs(GAME_AREAS) do
+				if name:find(a[1]) then return a[2] end
+			end
+			return "Game UI"
+		end
+	end
+end
+
 function KUI:BugModule(entry)
 	local file = FileOf(entry)
-	if not file then return "K-UI" end
+	if not file then return GameArea(entry) or "K-UI" end
 	for _, m in ipairs(MODULES) do
 		if file:find(m[1]) then return m[2] end
 	end
@@ -178,9 +204,13 @@ function KUI:BuildBugReport(entry, withStack)
 	end
 	add("addons", table.concat(OtherAddons(), ", "))
 	if entry then
+		add("blame", entry.b)
 		add("msg", entry.m)
-		if withStack and type(entry.s) == "table" then
-			for _, line in ipairs(entry.s) do add("s", line) end
+		local trace = type(entry.t) == "table" and #entry.t > 0
+		local stack = trace and entry.t or entry.s
+		if withStack and type(stack) == "table" then
+			if trace then add("trace", 1) end
+			for _, line in ipairs(stack) do add("s", line) end
 		end
 	end
 	local body = table.concat(lines, "\n") .. "\n"

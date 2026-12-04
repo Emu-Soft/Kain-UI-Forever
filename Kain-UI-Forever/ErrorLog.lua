@@ -48,6 +48,7 @@ local MAX_ENTRIES = 15
 local MAX_AGE_DAYS = 14
 local MAX_MESSAGE = 400
 local MAX_STACK_LINES = 6
+local MAX_TRACE_LINES = 10
 
 local pending = {}
 local loaded = false
@@ -119,6 +120,48 @@ local function OurLines(stack)
 	return lines
 end
 
+local function CleanLine(line)
+	line = line:gsub('%[string "=%[C%]"%]', "[C]")
+	line = line:gsub('%[string "@([^"]*)"%]', "%1")
+	line = line:gsub('%[string "[^"]*"%]', "[string]")
+
+	line = line:gsub("%a?:?[^<>:'\"`%[]*[Ii]nterface[/\\][Aa]dd[Oo]ns[/\\]", "")
+	line = line:gsub("\\", "/")
+	return KUI.CutText(line, 200)
+end
+
+local function Trace(stack)
+	local lines, oursPast = {}, nil
+	if type(stack) ~= "string" then return lines end
+	local all = {}
+	for line in stack:gmatch("[^\n]+") do all[#all + 1] = line end
+	local first = 1
+	for i = #all, 1, -1 do
+		if all[i]:find("ErrorLog%.lua") then first = i + 1 break end
+	end
+	for i = first, #all do
+		local line = all[i]
+		if not line:find("BugGrabber") then
+			line = CleanLine(line)
+			if #lines < MAX_TRACE_LINES then
+				lines[#lines + 1] = line
+			elseif not oursPast and line:find(FOLDER_PATTERN) then
+				oursPast = line
+			end
+		end
+	end
+	if oursPast then
+		local any = false
+		for _, l in ipairs(lines) do if l:find(FOLDER_PATTERN) then any = true break end end
+		if not any then lines[MAX_TRACE_LINES - 1], lines[MAX_TRACE_LINES] = "...", oursPast end
+	end
+	return lines
+end
+
+local function TaintedBy(msg)
+	return type(msg) == "string" and msg:match("tainted by '([^']+)'") or nil
+end
+
 local function ShortMessage(msg)
 	msg = ShortPath(msg)
 	if #msg > MAX_MESSAGE then msg = KUI.CutText(msg, MAX_MESSAGE) .. "..." end
@@ -140,8 +183,9 @@ local function Prune(log)
 	end
 end
 
-local function Note(kind, msg, stackLines, times)
+local function Note(kind, msg, stackLines, times, trace, blame)
 	times = tonumber(times) or 1
+	if type(trace) == "table" and #trace == 0 then trace = nil end
 	local log = Store()
 	local now = time and time() or 0
 	for _, e in ipairs(log) do
@@ -149,12 +193,14 @@ local function Note(kind, msg, stackLines, times)
 			e.n = (e.n or 1) + times
 			e.l = now
 			e.v = Version()
+			if trace and not (type(e.t) == "table" and #e.t > 0) then e.t = trace end
+			e.b = e.b or blame
 
 			if KUI.OnErrorNoted then pcall(KUI.OnErrorNoted, KUI, e) end
 			return
 		end
 	end
-	local entry = { k = kind, m = msg, s = stackLines, n = times, f = now, l = now, v = Version(), w = Where(), c = Who() }
+	local entry = { k = kind, m = msg, s = stackLines, n = times, f = now, l = now, v = Version(), w = Where(), c = Who(), t = trace, b = blame }
 	log[#log + 1] = entry
 	if loaded then Prune(log) end
 	if KUI.OnErrorNoted then pcall(KUI.OnErrorNoted, KUI, entry) end
@@ -182,7 +228,7 @@ local function Capture(msg, givenStack)
 			return
 		end
 		stats.caught = stats.caught + 1
-		Note("error", ShortMessage(msg), ours)
+		Note("error", ShortMessage(msg), ours, 1, Trace(stack), TaintedBy(msg))
 	end)
 	busy = false
 end
@@ -221,7 +267,7 @@ local function FromBugObject(errorObject, times)
 	bugNoted = bugNoted + 1
 	stats.caught = stats.caught + 1
 	busy = true
-	pcall(Note, "error", ShortMessage(msg), OurLines(stack), times)
+	pcall(Note, "error", ShortMessage(msg), OurLines(stack), times, Trace(stack), TaintedBy(msg))
 	busy = false
 end
 
@@ -301,7 +347,13 @@ events:SetScript("OnEvent", function(_, event, a1, a2)
 			stats.blocked = stats.blocked + 1
 			local what = Plain(a2) and tostring(a2) or "?"
 			local label = event == "ADDON_ACTION_FORBIDDEN" and "The game forbade " or "The game blocked "
-			Note("blocked", label .. what, {})
+
+			local trace
+			if debugstack then
+				local okS, s = pcall(debugstack, 1, 30, 10)
+				if okS and Plain(s) and type(s) == "string" then trace = Trace(s) end
+			end
+			Note("blocked", label .. what, {}, 1, trace, addonName)
 		end)
 		busy = false
 	end
@@ -335,7 +387,8 @@ local function FromBugGrabber()
 			local ours = OurLines(Plain(e.stack) and e.stack or nil)
 			if at and at >= since and (e.message:find(FOLDER_PATTERN) or #ours > 0) then
 				list[#list + 1] = { k = "error", m = ShortMessage(e.message), s = ours, n = tonumber(e.counter) or 1,
-					l = at, v = Version(), from = "BugSack" }
+					l = at, v = Version(), from = "BugSack", t = Trace(Plain(e.stack) and e.stack or nil),
+					b = TaintedBy(e.message) }
 			end
 		end
 	end
