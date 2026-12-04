@@ -2,6 +2,14 @@ local addonName, KUI = ...
 
 local PATCH_NOTES = {
 	{
+		version = "1.0.374",
+		sections = {
+			{ title = "Changes", items = {
+				"Problem reports carry more detail, so the cause is quicker to find.",
+			} },
+		},
+	},
+	{
 		version = "1.0.373",
 		sections = {
 			{ title = "New", items = {
