@@ -240,20 +240,101 @@ eventFrame:SetScript("OnEvent", function(self, event, loadedAddonName)
 	end
 end)
 
+do
 local LFG_ADDON = "Blizzard_GroupFinder_VanillaStyle"
 local LFG_ZONE_MAX_WIDTH = 180
 local LFG_ZONE_GAP = 3
 local LFG_ZONE_ROW_HEIGHT = 15
 
-local lfgZoneParts = setmetatable({}, { __mode = "k" })
-local lfgZoneHooked = false
+local LFG_ROLE_SECTIONS = {
+	{ key = "tank", label = "Tank" },
+	{ key = "healer", label = "Healer" },
+	{ key = "dps", label = "DPS" },
+	{ key = "none", label = "No Role" },
+}
 
-local function GetLFGScrollBox()
-	return _G.LFGBrowseFrameScrollBox or (_G.LFGBrowseFrame and _G.LFGBrowseFrame.ScrollBox)
+local Readable = canaccessvalue or function() return true end
+
+local gf = {
+	built = false,
+	active = false,
+	selected = nil,
+	collapsed = {},
+	zoneParts = setmetatable({}, { __mode = "k" }),
+	ownScripts = setmetatable({}, { __mode = "k" }),
+}
+KUI.GroupFinderList = gf
+
+local function ReadResult(resultID)
+	if not Readable(resultID) or type(resultID) ~= "number" then return nil end
+	local info = C_LFGList.GetSearchResultInfo(resultID)
+	if info == nil then return false end
+	if not Readable(info) then return nil end
+	local hasSelf, numMembers = info.hasSelf, info.numMembers
+
+	local fields = { hasSelf, numMembers, info.isDelisted, info.leaderName, info.activityIDs,
+		info.voiceMode, info.newPlayerFriendly, info.generalPlaystyle, info.comment }
+	for i = 1, 9 do
+		if not Readable(fields[i]) then return nil end
+	end
+	if type(numMembers) ~= "number" or type(info.activityIDs) ~= "table" then return nil end
+	if canaccesstable and not canaccesstable(info.activityIDs) then return nil end
+
+	local leader = C_LFGList.GetSearchResultLeaderInfo and C_LFGList.GetSearchResultLeaderInfo(resultID)
+	if leader ~= nil and not (Readable(leader) and Readable(leader.classFilename)) then return nil end
+
+	local result = { hasSelf = hasSelf and true or false, solo = numMembers <= 1 }
+	if numMembers == 1 then
+		local player = C_LFGList.GetSearchResultPlayerInfo(resultID, 1)
+		if player ~= nil then
+			if not (Readable(player) and Readable(player.level) and Readable(player.classFilename)) then return nil end
+			local roles = player.lfgRoles
+			if roles ~= nil then
+				if type(roles) ~= "table" or not Readable(roles) then return nil end
+				local tank, healer, dps = roles.tank, roles.healer, roles.dps
+				if not (Readable(tank) and Readable(healer) and Readable(dps)) then return nil end
+				result.roles = { tank = tank and true or false, healer = healer and true or false, dps = dps and true or false }
+			end
+		end
+	end
+	return result
 end
 
-local function GetLFGZoneParts(row)
-	local parts = lfgZoneParts[row]
+local function ReadList()
+	local browse = _G.LFGBrowseFrame
+	local searching, failed, total, results = browse.searching, browse.searchFailed, browse.totalResults, browse.results
+	if not (Readable(searching) and Readable(failed) and Readable(total) and Readable(results)) then return nil end
+
+	if searching or failed or total == 0 or type(results) ~= "table" then return {} end
+	if canaccesstable and not canaccesstable(results) then return nil end
+
+	local showCategories = LFGVANILLA_SETTING_BROWSE_SHOW_COLLAPSIBLE_CATEGORIES
+	local list, current, currentKind = {}, nil, nil
+	for index = 1, #results do
+		local id = results[index]
+		local r = ReadResult(id)
+		if r == nil then return nil end
+		if r then
+			local kind = nil
+			if not r.hasSelf then kind = r.solo and "solo" or "group" end
+			if showCategories and kind and kind ~= currentKind then
+				currentKind = kind
+				current = { kind = kind, ids = {}, roles = {} }
+				list[#list + 1] = current
+			end
+			if current then
+				table.insert(current.ids, id)
+				current.roles[id] = r.roles
+			else
+				list[#list + 1] = { kind = "entry", id = id }
+			end
+		end
+	end
+	return list
+end
+
+local function GetZoneParts(row)
+	local parts = gf.zoneParts[row]
 	if parts then return parts end
 	local activity = row.ActivityName
 	if not activity then return nil end
@@ -269,55 +350,35 @@ local function GetLFGZoneParts(row)
 	zone:SetJustifyH("LEFT")
 
 	parts = { sep = sep, zone = zone }
-	lfgZoneParts[row] = parts
+	gf.zoneParts[row] = parts
 	return parts
 end
 
-local function HideLFGZone(row)
-	local parts = lfgZoneParts[row]
+local function HideZone(row)
+	local parts = gf.zoneParts[row]
 	if parts then
 		parts.sep:Hide()
 		parts.zone:Hide()
 	end
 end
 
-local function LFGRowResultID(row, elementData)
-	local data = elementData
-	if type(data) == "table" and type(data.GetData) == "function" then
-		data = data:GetData()
-	end
-	if type(data) == "table" then data = data.resultID end
-	if type(data) == "number" then return data end
-	if type(row.resultID) == "number" then return row.resultID end
-	return nil
-end
-
-local function UpdateLFGZone(row, elementData)
-	if not row or not row.ActivityName then return end
-	if not (KUI.db and KUI.db.lfgShowZone ~= false) or not (C_LFGList and C_LFGList.GetSearchResultPlayerInfo) then
-		HideLFGZone(row)
+local function UpdateZone(row)
+	local resultID = row.resultID
+	if not (KUI.db and KUI.db.lfgShowZone ~= false) or type(resultID) ~= "number" or not row.ActivityName then
+		HideZone(row)
 		return
 	end
-
-	local resultID = LFGRowResultID(row, elementData)
-	local info = resultID and C_LFGList.GetSearchResultPlayerInfo(resultID, 1)
-	local areaName = info and info.areaName
-
-	if not areaName then
-		HideLFGZone(row)
+	local info = C_LFGList.GetSearchResultPlayerInfo(resultID, 1)
+	local areaName = info and Readable(info) and info.areaName
+	if not areaName or (Readable(areaName) and areaName == "") then
+		HideZone(row)
 		return
 	end
-	if canaccessvalue(areaName) and areaName == "" then
-		HideLFGZone(row)
-		return
-	end
-
-	local parts = GetLFGZoneParts(row)
+	local parts = GetZoneParts(row)
 	if not parts then return end
 
 	local activityText = row.ActivityName:GetText()
-	local hasActivity = not (canaccessvalue(activityText) and (activityText == nil or activityText == ""))
-
+	local hasActivity = not (Readable(activityText) and (activityText == nil or activityText == ""))
 	parts.zone:ClearAllPoints()
 	if hasActivity then
 		parts.zone:SetPoint("BOTTOMLEFT", parts.sep, "BOTTOMRIGHT", LFG_ZONE_GAP, 0)
@@ -326,59 +387,478 @@ local function UpdateLFGZone(row, elementData)
 	end
 
 	local r, g, b = row.ActivityName:GetTextColor()
-	if r then
+	if r and Readable(r) then
 		parts.sep:SetTextColor(r, g, b)
 		parts.zone:SetTextColor(r, g, b)
 	end
-
 	parts.zone:SetText(areaName)
 	parts.sep:SetShown(hasActivity)
 	parts.zone:Show()
 end
 
-local function OnLFGRowAcquired(_, row, elementData)
-	HideLFGZone(row)
-	C_Timer.After(0, function() UpdateLFGZone(row, elementData) end)
+local function ForEachRow(fn)
+	if gf.scrollBox and gf.scrollBox.ForEachFrame then gf.scrollBox:ForEachFrame(fn) end
 end
 
-local function HookLFGBrowseList()
-	if lfgZoneHooked then return end
-	local scrollBox = GetLFGScrollBox()
-	if not scrollBox then
-		print("|cffff6060Kain-UI Forever:|r couldn't find the Group Finder list (LFGBrowseFrameScrollBox) -- zone text won't show.")
-		return
-	end
-	if not (ScrollUtil and ScrollUtil.AddAcquiredFrameCallback) then
-		print("|cffff6060Kain-UI Forever:|r ScrollUtil.AddAcquiredFrameCallback isn't available on this client build -- Group Finder zone text won't show.")
-		return
-	end
-	lfgZoneHooked = true
-	ScrollUtil.AddAcquiredFrameCallback(scrollBox, OnLFGRowAcquired, KUI, true)
+local function ShowOurs(on)
+	on = on and true or false
+	gf.active = on
+	local browse = _G.LFGBrowseFrame
+	local alpha = on and 0 or 1
+	if browse.ScrollBox then browse.ScrollBox:SetAlpha(alpha) end
+	if browse.ScrollBar then browse.ScrollBar:SetAlpha(alpha) end
+	gf.container:SetShown(on)
+	gf.invite:SetShown(on)
+	gf.message:SetShown(on)
 end
 
-local function RefreshLFGZones()
-	local scrollBox = GetLFGScrollBox()
-	if scrollBox and scrollBox.ForEachFrame then
-		scrollBox:ForEachFrame(function(row)
-			UpdateLFGZone(row, type(row.GetElementData) == "function" and row:GetElementData() or nil)
+local function UpdateButtons()
+	local id = gf.selected
+	local text, func = GROUP_INVITE, nil
+	if id and LFGBrowseUtil_GetInviteActionForResult then
+		local ok, t, f = pcall(LFGBrowseUtil_GetInviteActionForResult, id)
+		if ok then text, func = t or GROUP_INVITE, f end
+	end
+	gf.inviteFunc = func
+	gf.invite:SetText(text)
+	gf.invite:SetEnabled(func ~= nil)
+	gf.message:SetEnabled(id ~= nil)
+end
+
+local function PaintSelection(row)
+	if row.Selected and type(row.resultID) == "number" and LFGBrowseSearchEntry_SetSelection then
+		pcall(LFGBrowseSearchEntry_SetSelection, row, row.resultID == gf.selected)
+	end
+end
+
+local function Select(resultID)
+	gf.selected = resultID
+	ForEachRow(PaintSelection)
+	UpdateButtons()
+end
+
+local function StepAside()
+	if gf.stepping then return end
+	gf.stepping = true
+	local build = gf.build
+	C_Timer.After(0, function()
+		gf.stepping = false
+		if gf.build ~= build then return end
+		gf.selected = nil
+		ShowOurs(false)
+	end)
+end
+
+local function GetTooltip()
+	if gf.tooltip then return gf.tooltip end
+	local tip = CreateFrame("Frame", nil, UIParent, "TooltipBackdropTemplate")
+	tip:SetFrameStrata("TOOLTIP")
+	tip:SetClampedToScreen(true)
+	tip:SetSize(200, 1)
+	tip:Hide()
+	local function Text(key, inherits, text)
+		local fs = tip:CreateFontString(nil, "ARTWORK", inherits)
+		fs:SetJustifyH("LEFT")
+		if text then fs:SetText(text) end
+		tip[key] = fs
+		return fs
+	end
+	Text("Delisted", "GameFontRed", LFG_LIST_ENTRY_DELISTED):SetPoint("TOPLEFT", 11, -10)
+	local newcomer = tip:CreateTexture(nil, "ARTWORK")
+	newcomer:SetAtlas("newplayerchat-chaticon-newcomer", true)
+	newcomer:SetPoint("TOPLEFT", 11, -10)
+	tip.NewPlayerFriendlyIcon = newcomer
+	Text("NewPlayerFriendlyText", "GameFontGreen", LFG_LIST_NEW_PLAYER_FRIENDLY_HEADER):SetPoint("TOPLEFT", newcomer, "TOPRIGHT", 1, -2)
+	local leaderIcon = tip:CreateTexture(nil, "ARTWORK")
+	leaderIcon:SetTexture("Interface\\GroupFrame\\UI-Group-LeaderIcon")
+	leaderIcon:SetSize(18, 18)
+	leaderIcon:SetPoint("TOPLEFT", 11, -10)
+	tip.LeaderIcon = leaderIcon
+	local comment = Text("Comment", "GameFontNormalLeftLightGrey")
+	comment:SetJustifyV("TOP")
+	comment:SetWordWrap(true)
+	comment:SetPoint("LEFT", 11, 0)
+	comment:SetPoint("RIGHT", -11, 0)
+	local memberCount = Text("MemberCount", "GameFontNormal")
+	memberCount:SetPoint("TOPLEFT", comment, "BOTTOMLEFT", 0, -8)
+	Text("CompletedEncounterHeader", "GameFontNormal", LFG_LIST_BOSSES_DEFEATED)
+	local voice = Text("VoiceChat", "GameFontNormal")
+	voice:SetWordWrap(false)
+	voice:SetPoint("TOPLEFT", memberCount, "BOTTOMLEFT", 0, -8)
+	voice:Hide()
+	local leader = CreateFrame("Frame", nil, tip, "LFGBrowseSearchEntryTooltipGroupLeader")
+	leader:SetPoint("TOPLEFT", leaderIcon, "TOPRIGHT", 0, -2)
+	tip.Leader = leader
+	LFGBrowseSearchEntryTooltip_Load(tip)
+	gf.tooltip = tip
+	return tip
+end
+
+local function OnRowEnter(row)
+	if ReadResult(row.resultID) and LFGBrowseSearchEntryTooltip_UpdateAndShow then
+		local ok, tip = pcall(GetTooltip)
+		if ok and tip then
+			if pcall(LFGBrowseSearchEntryTooltip_UpdateAndShow, tip, row.resultID) then
+				tip:ClearAllPoints()
+				tip:SetPoint("TOPLEFT", row, "TOPRIGHT", 8, 38)
+			else
+				tip:Hide()
+			end
+		end
+	end
+	if row.Highlight and not (row.Selected and row.Selected:IsShown()) then row.Highlight:Show() end
+end
+
+local function OnRowLeave(row)
+	if gf.tooltip then gf.tooltip:Hide() end
+	if row.Highlight then row.Highlight:Hide() end
+end
+
+local function OnDelistClick()
+	PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+	if C_LFGList.HasActiveEntryInfo() and C_LFGList.RemoveListing then C_LFGList.RemoveListing() end
+end
+
+local function PaintResult(row)
+	local id = row.resultID
+	local info = C_LFGList.GetSearchResultInfo(id)
+	if not info then
+		row:Hide()
+		return
+	end
+	row:Show()
+
+	local solo = info.numMembers == 1
+	local soloRoles
+	if solo then
+		row.PartyIcon:Hide()
+		local member = C_LFGList.GetSearchResultPlayerInfo(id, 1)
+		local atlas = member and member.classFilename and LFGBROWSE_GROUPDATA_ATLASES and LFGBROWSE_GROUPDATA_ATLASES[member.classFilename]
+		if member and member.level and atlas then
+			row.Level:SetText((LEVEL_ABBR or "Lvl") .. " " .. member.level)
+			row.Level:Show()
+			row.ClassIcon:SetAtlas(atlas, false)
+			row.ClassIcon:Show()
+		else
+			row.Level:Hide()
+			row.ClassIcon:Hide()
+		end
+		row.Name:SetPoint("TOPLEFT", row.PartyIcon, "TOPLEFT", row.NameSoloOffsetX or 5, row.NameSoloOffsetY or 0)
+		row.NewPlayerFriendlyIcon:SetPoint("LEFT", row.ClassIcon, "RIGHT", 2, 0)
+		soloRoles = member and member.lfgRoles
+	else
+		row.PartyIcon:Show()
+		row.Level:Hide()
+		row.ClassIcon:Hide()
+		row.Name:SetPoint("TOPLEFT", row.PartyIcon, "TOPRIGHT", row.NameGroupOffsetX or 0, row.NameGroupOffsetY or 0)
+		row.NewPlayerFriendlyIcon:SetPoint("LEFT", row.DiscordIcon or row.Name, "RIGHT", 2, 0)
+	end
+	row.isDelisted = info.isDelisted and true or false
+	row.hasSelf = info.hasSelf and true or false
+
+	local active = C_LFGList.GetActiveEntryInfo()
+	local matching = {}
+	if active and active.activityIDs then
+		for _, activityID in ipairs(active.activityIDs) do
+			if tContains(info.activityIDs, activityID) then table.insert(matching, activityID) end
+		end
+	end
+	local hasMatch = #matching > 0
+	local shown = hasMatch and matching or info.activityIDs
+	local activityText
+	if info.hasSelf then
+		activityText = LFG_SELF_LISTING or ""
+	elseif #shown == 1 then
+		activityText = LFGUtil_GetActivityInfoName(C_LFGList.GetActivityInfoTable(shown[1])) or ""
+	else
+		activityText = string.format(hasMatch and LFGBROWSE_ACTIVITY_MATCHING_COUNT or LFGBROWSE_ACTIVITY_COUNT, #shown)
+	end
+
+	local filter = _G.LFGBrowseFrame.ActivityDropdown
+	local matchesFilter = true
+	if filter and filter.selectedValues and #filter.selectedValues > 0 then
+		matchesFilter = false
+		for _, activityID in ipairs(info.activityIDs) do
+			if filter:ValueIsSelected(activityID) then
+				matchesFilter = true
+				break
+			end
+		end
+	end
+
+	local leader = C_LFGList.GetSearchResultLeaderInfo(id)
+	local nameColor = leader and leader.classFilename and RAID_CLASS_COLORS[leader.classFilename] or NORMAL_FONT_COLOR
+	local levelColor, activityColor = GRAY_FONT_COLOR, LFGBROWSE_ACTIVITY_NOMATCH_FONT_COLOR
+	if info.isDelisted or not matchesFilter then
+		nameColor, levelColor, activityColor = LFGBROWSE_DELISTED_FONT_COLOR, LFGBROWSE_DELISTED_FONT_COLOR, LFGBROWSE_DELISTED_FONT_COLOR
+	elseif info.hasSelf then
+		activityColor = LFGBROWSE_SELF_FONT_COLOR
+	elseif hasMatch then
+		activityColor = LFGBROWSE_ACTIVITY_MATCH_FONT_COLOR
+	end
+
+	row.Name:SetWidth(0)
+	row.Name:SetText(info.leaderName)
+	row.Name:SetTextColor(nameColor.r, nameColor.g, nameColor.b)
+	local nameMax = row.NameMaxWidth or 200
+	if row.DiscordIcon then
+		local discord = Enum.LFGEntryVoiceMode and info.voiceMode == Enum.LFGEntryVoiceMode.Discord
+		row.DiscordIcon:SetShown(discord and true or false)
+		row.DiscordIcon:SetDesaturated(info.isDelisted and true or false)
+		if discord then
+			nameMax = nameMax - row.DiscordIcon:GetWidth() - 4
+			row.Level:SetPoint("BOTTOMLEFT", row.DiscordIcon, "BOTTOMRIGHT", 4, 0)
+		else
+			row.Level:SetPoint("BOTTOMLEFT", row.Name, "BOTTOMRIGHT", 4, 0)
+		end
+	end
+	row.Level:SetTextColor(levelColor.r, levelColor.g, levelColor.b)
+	row.ClassIcon:SetDesaturated(info.isDelisted and true or false)
+	row.ActivityName:SetText(activityText)
+	row.ActivityName:SetTextColor(activityColor.r, activityColor.g, activityColor.b)
+	if row.PlaystyleLabel and info.generalPlaystyle and GetGeneralPlaystyleString then
+		row.PlaystyleLabel:SetText(GetGeneralPlaystyleString(info.generalPlaystyle))
+	end
+	if info.newPlayerFriendly then
+		row.NewPlayerFriendlyIcon:Show()
+		nameMax = nameMax - row.NewPlayerFriendlyIcon:GetWidth() - 1
+	else
+		row.NewPlayerFriendlyIcon:Hide()
+	end
+	row.NewPlayerFriendlyIcon:SetDesaturated(info.isDelisted and true or false)
+	if row.Name:GetWidth() > nameMax then row.Name:SetWidth(nameMax) end
+
+	local counts = C_LFGList.GetSearchResultMemberCounts(id)
+	local displayType, maxPlayers = LFGBrowseUtil_GetBestDisplayTypeForActivityIDs(info.activityIDs)
+	LFGBrowseGroupDataDisplay_Update(row.DataDisplay, displayType, maxPlayers, counts, info.isDelisted, solo, soloRoles, info.comment, info.hasSelf)
+end
+
+local function PaintRow(row)
+	if ReadResult(row.resultID) == nil then StepAside() return end
+	local ok = pcall(PaintResult, row)
+	if not ok then StepAside() return end
+	UpdateZone(row)
+	PaintSelection(row)
+end
+
+local function OnRowClick(row, button)
+	local delisted, hasSelf = row.isDelisted, row.hasSelf
+	if not (Readable(delisted) and Readable(hasSelf)) or delisted or hasSelf then return end
+	PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+	if button == "RightButton" then
+
+		local info = C_LFGList.GetSearchResultInfo(row.resultID)
+		local name = info and Readable(info) and info.leaderName
+		if not (name and Readable(name)) or not (MenuUtil and MenuUtil.CreateContextMenu) then return end
+		local _, _, inviteFunc = pcall(LFGBrowseUtil_GetInviteActionForResult, row.resultID)
+		MenuUtil.CreateContextMenu(row, function(_, root)
+			root:CreateTitle(name)
+			root:CreateButton(SEND_MESSAGE or "Send Message", function()
+				if ChatFrameUtil and ChatFrameUtil.SendTell then ChatFrameUtil.SendTell(name) end
+			end)
+			local invite = root:CreateButton(GROUP_INVITE or "Invite", function()
+				if type(inviteFunc) == "function" then inviteFunc() end
+			end)
+			invite:SetEnabled(type(inviteFunc) == "function")
 		end)
+	else
+		Select(gf.selected ~= row.resultID and row.resultID or nil)
 	end
+end
+
+local function OnRowEvent(row, event, resultID)
+	if event ~= "LFG_LIST_SEARCH_RESULT_UPDATED" or not Readable(resultID) then return end
+	if resultID ~= row.resultID or not row:IsShown() or not gf.active then return end
+	PaintRow(row)
+	if gf.selected == resultID then
+		local info = C_LFGList.GetSearchResultInfo(resultID)
+		local delisted = info and Readable(info) and info.isDelisted
+		if not info or (Readable(delisted) and delisted) then Select(nil) end
+	end
+end
+
+local function InitResultRow(row, node)
+	if not gf.ownScripts[row] then
+		gf.ownScripts[row] = true
+		row:SetScript("OnClick", OnRowClick)
+		row:SetScript("OnEvent", OnRowEvent)
+		row:SetScript("OnEnter", OnRowEnter)
+		row:SetScript("OnLeave", OnRowLeave)
+		local delist = row.DataDisplay and row.DataDisplay.DelistButton
+		if delist then delist:SetScript("OnClick", OnDelistClick) end
+	end
+	row.resultID = node:GetData().id
+	row.isDelisted = false
+	row.hasSelf = false
+	HideZone(row)
+	PaintRow(row)
+end
+
+local function InitHeaderRow(frame, node)
+	local data = node:GetData()
+	frame.CategoryLabel:SetText(data.label)
+	frame.CategoryLabel:Show()
+	local collapsed = node:IsCollapsed() and true or false
+	frame.ExpandIcon:SetShown(collapsed)
+	frame.CollapseIcon:SetShown(not collapsed)
+	frame:SetScript("OnClick", function(button)
+		local now = node:ToggleCollapsed(false, TreeDataProviderConstants and TreeDataProviderConstants.DoInvalidation or false)
+		gf.collapsed[data.key] = now and true or nil
+		button.ExpandIcon:SetShown(now)
+		button.CollapseIcon:SetShown(not now)
+	end)
+end
+
+local function AddSection(provider, key, label, ids)
+	local header = provider:Insert({ header = true, key = key, label = label })
+
+	header:SetCollapsed(gf.collapsed[key] and true or false, false, true)
+	for _, id in ipairs(ids) do header:Insert({ id = id, nested = true }) end
+end
+
+function KUI:RebuildGroupFinderList()
+	if not gf.built then return end
+	gf.build = (gf.build or 0) + 1
+	gf.stepping = false
+	local list = ReadList()
+	if list == nil then
+		gf.selected = nil
+		ShowOurs(false)
+		return
+	end
+
+	local provider = CreateTreeDataProvider()
+	for _, item in ipairs(list) do
+		if item.kind == "entry" then
+			provider:Insert({ id = item.id })
+		elseif item.kind == "group" then
+			AddSection(provider, "group", LFG_LIST_CATEGORY_GROUPS or "Groups", item.ids)
+		else
+
+			local buckets = { tank = {}, healer = {}, dps = {}, none = {} }
+			for _, id in ipairs(item.ids) do
+				local roles, placed = item.roles[id], false
+				for _, key in ipairs({ "tank", "healer", "dps" }) do
+					if roles and roles[key] then
+						table.insert(buckets[key], id)
+						placed = true
+					end
+				end
+				if not placed then table.insert(buckets.none, id) end
+			end
+			for _, section in ipairs(LFG_ROLE_SECTIONS) do
+				local ids = buckets[section.key]
+				if #ids > 0 then
+					AddSection(provider, section.key, string.format("%s (%d)", section.label, #ids), ids)
+				end
+			end
+		end
+	end
+
+	gf.selected = nil
+	ShowOurs(true)
+	gf.scrollBox:SetDataProvider(provider, ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosition)
+	UpdateButtons()
+end
+
+local function BuildGroupFinderList()
+	if gf.built then return end
+	local browse = _G.LFGBrowseFrame
+	local blizzBox = browse and browse.ScrollBox
+	if not (blizzBox and CreateScrollBoxListTreeListView and CreateTreeDataProvider and ScrollUtil
+		and ScrollUtil.InitScrollBoxListWithScrollBar and LFGBrowseGroupDataDisplay_Update and type(browse.UpdateResults) == "function") then
+		print("|cffff6060Kain-UI Forever:|r couldn't reach the Group Finder list -- it keeps Blizzard's own look.")
+		return
+	end
+
+	local left = blizzBox.AnchorOffsetLeft or 7
+	local top = blizzBox.AnchorOffsetTop or -112
+	local right = blizzBox.AnchorOffsetRight or -6
+	local bottom = blizzBox.AnchorOffsetBottom or 40
+	local barWidth = blizzBox.ScrollBarWidth or 16
+
+	local container = CreateFrame("Frame", nil, browse)
+	container:SetPoint("TOPLEFT", browse, "TOPLEFT", left, top)
+	container:SetPoint("BOTTOMRIGHT", browse, "BOTTOMRIGHT", right, bottom)
+	container:SetFrameLevel(blizzBox:GetFrameLevel() + 10)
+	container:EnableMouse(true)
+	container:Hide()
+	gf.container = container
+
+	local scrollBox = CreateFrame("Frame", nil, container, "WowScrollBoxList")
+	local scrollBar = CreateFrame("EventFrame", nil, container, "MinimalScrollBar")
+	scrollBar:SetPoint("TOPLEFT", scrollBox, "TOPRIGHT", 2, -4)
+	scrollBar:SetPoint("BOTTOMLEFT", scrollBox, "BOTTOMRIGHT", 0, 2)
+	gf.scrollBox, gf.scrollBar = scrollBox, scrollBar
+
+	local view = CreateScrollBoxListTreeListView(0, 0, 0, 0, 0, 0)
+	view:SetElementFactory(function(factory, node)
+		local data = node:GetData()
+		if data.header then
+			factory("LFGBrowseSearchEntryGroupingTemplate", InitHeaderRow)
+		elseif data.nested then
+			factory("LFGBrowseNestedSearchEntryTemplate", InitResultRow)
+		else
+			factory("LFGBrowseSearchEntryTemplate", InitResultRow)
+		end
+	end)
+	ScrollUtil.InitScrollBoxListWithScrollBar(scrollBox, scrollBar, view)
+
+	local withBar = {
+		CreateAnchor("TOPLEFT", container, "TOPLEFT", 0, 0),
+		CreateAnchor("BOTTOMRIGHT", container, "BOTTOMRIGHT", -barWidth, 0),
+	}
+	local withoutBar = { withBar[1], CreateAnchor("BOTTOMRIGHT", container, "BOTTOMRIGHT", 0, 0) }
+	if ScrollUtil.AddManagedScrollBarVisibilityBehavior then
+		ScrollUtil.AddManagedScrollBarVisibilityBehavior(scrollBox, scrollBar, withBar, withoutBar)
+	else
+		scrollBox:SetPoint("TOPLEFT", container, "TOPLEFT")
+		scrollBox:SetPoint("BOTTOMRIGHT", container, "BOTTOMRIGHT", -barWidth, 0)
+	end
+
+	local function OwnButton(blizzButton, label, onClick)
+		local b = CreateFrame("Button", nil, browse, "UIPanelButtonTemplate")
+		if blizzButton then
+			b:SetAllPoints(blizzButton)
+			b:SetFrameLevel(blizzButton:GetFrameLevel() + 10)
+		end
+		b:SetText(label)
+		b:SetScript("OnClick", onClick)
+		b:Hide()
+		return b
+	end
+	gf.message = OwnButton(browse.SendMessageButton, SEND_MESSAGE or "Send Message", function()
+		local info = gf.selected and C_LFGList.GetSearchResultInfo(gf.selected)
+		local name = info and Readable(info) and info.leaderName
+		if name and Readable(name) and ChatFrameUtil and ChatFrameUtil.SendTell then
+			ChatFrameUtil.SendTell(name)
+		end
+	end)
+	gf.invite = OwnButton(browse.GroupInviteButton, GROUP_INVITE or "Invite", function()
+		if gf.inviteFunc then gf.inviteFunc() end
+	end)
+
+	gf.built = true
+	hooksecurefunc(browse, "UpdateResults", function() KUI:RebuildGroupFinderList() end)
+	if browse:IsShown() then KUI:RebuildGroupFinderList() end
 end
 
 function KUI:SetLFGZoneShown(enabled)
 	if not KUI.db then return end
 	KUI.db.lfgShowZone = enabled and true or false
-	RefreshLFGZones()
+	ForEachRow(function(row)
+		if type(row.resultID) == "number" and row.ActivityName then UpdateZone(row) end
+	end)
 end
 
 local function LFGScanValue(v)
-	if not canaccessvalue(v) then return "|cffff9900<secret>|r" end
+	if not Readable(v) then return "|cffff9900<secret>|r" end
 	if type(v) ~= "table" then return tostring(v) end
 	local parts, n = {}, 0
 	for k, x in pairs(v) do
 		n = n + 1
 		if n > 8 then parts[#parts + 1] = "..."; break end
-		parts[#parts + 1] = tostring(k) .. "=" .. (canaccessvalue(x) and type(x) ~= "table" and tostring(x) or (type(x) == "table" and "{...}" or "<secret>"))
+		parts[#parts + 1] = tostring(k) .. "=" .. (Readable(x) and type(x) ~= "table" and tostring(x) or (type(x) == "table" and "{...}" or "<secret>"))
 	end
 	return "{ " .. table.concat(parts, ", ") .. " }"
 end
@@ -394,7 +874,7 @@ local function LFGScanDump(label, value)
 	table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
 	for _, k in ipairs(keys) do
 		local v = value[k]
-		print(string.format("    %s = %s  (%s)", tostring(k), LFGScanValue(v), canaccessvalue(v) and type(v) or "secret"))
+		print(string.format("    %s = %s  (%s)", tostring(k), LFGScanValue(v), Readable(v) and type(v) or "secret"))
 	end
 end
 
@@ -424,15 +904,9 @@ function KUI:LFGFieldScanReport()
 	end
 
 	local ids = {}
-	local scrollBox = GetLFGScrollBox()
-	if scrollBox and scrollBox.ForEachFrame then
-		scrollBox:ForEachFrame(function(row)
-			if #ids < 2 then
-				local id = LFGRowResultID(row, type(row.GetElementData) == "function" and row:GetElementData() or nil)
-				if id then ids[#ids + 1] = id end
-			end
-		end)
-	end
+	ForEachRow(function(row)
+		if #ids < 2 and type(row.resultID) == "number" then ids[#ids + 1] = row.resultID end
+	end)
 	if #ids == 0 and C_LFGList.GetSearchResults then
 		local _, results = C_LFGList.GetSearchResults()
 		for i = 1, math.min(2, results and #results or 0) do ids[#ids + 1] = results[i] end
@@ -457,131 +931,9 @@ function KUI:LFGFieldScanReport()
 	end
 end
 
-local lfgZoneEvents = CreateFrame("Frame")
-KUI:SafeRegisterEvent(lfgZoneEvents, "LFG_LIST_SEARCH_RESULTS_RECEIVED")
-KUI:SafeRegisterEvent(lfgZoneEvents, "LFG_LIST_SEARCH_RESULT_UPDATED")
-lfgZoneEvents:SetScript("OnEvent", function()
-	if lfgZoneHooked then C_Timer.After(0, RefreshLFGZones) end
-end)
-
 if EventUtil and EventUtil.ContinueOnAddOnLoaded then
-	EventUtil.ContinueOnAddOnLoaded(LFG_ADDON, HookLFGBrowseList)
+	EventUtil.ContinueOnAddOnLoaded(LFG_ADDON, BuildGroupFinderList)
 end
-
-local LFG_ROLE_SECTIONS = {
-	{ key = "tank", label = "Tank" },
-	{ key = "healer", label = "Healer" },
-	{ key = "dps", label = "DPS" },
-	{ key = "none", label = "No Role" },
-}
-local LFG_ROLE_LABELS = {}
-for _, section in ipairs(LFG_ROLE_SECTIONS) do LFG_ROLE_LABELS[section.key] = section.label end
-
-local lfgRoleOwner = {}
-local lfgRoleHeaders = {}
-local lfgRoleCollapsed = {}
-local lfgRoleHooked = false
-
-local function LFGReadRoles(resultID)
-	local info = C_LFGList.GetSearchResultPlayerInfo(resultID, 1)
-	if not info or not canaccessvalue(info) then return nil end
-	local roles = info.lfgRoles
-	if type(roles) ~= "table" or not canaccessvalue(roles) then return nil end
-	local tank, healer, dps = roles.tank, roles.healer, roles.dps
-	if not (canaccessvalue(tank) and canaccessvalue(healer) and canaccessvalue(dps)) then return nil end
-	return { tank = tank and true or false, healer = healer and true or false, dps = dps and true or false }
-end
-
-local function FindLFGPlayersNode(provider, soloType)
-	for index, node in ipairs(provider:GetChildrenNodes()) do
-		local data = node:GetData()
-		if type(data) == "table" and data.dividerType == soloType and not data.kuiRole then
-			return node, index
-		end
-	end
-	return nil
-end
-
-function KUI:SplitLFGPlayersByRole()
-	if not (C_LFGList and C_LFGList.GetSearchResultPlayerInfo) then return end
-	local soloType = LFGVanillaBrowseDividerType and LFGVanillaBrowseDividerType.CategorySolo
-	local scrollBox = GetLFGScrollBox()
-	local provider = soloType and scrollBox and scrollBox.GetDataProvider and scrollBox:GetDataProvider()
-	if not (provider and provider.GetChildrenNodes and provider.InsertAtIndex) then return end
-
-	for key, node in pairs(lfgRoleHeaders) do
-		lfgRoleCollapsed[key] = node:IsCollapsed() and true or nil
-	end
-
-	local playersNode, playersIndex = FindLFGPlayersNode(provider, soloType)
-	if not playersNode then return end
-
-	local buckets = {}
-	for _, section in ipairs(LFG_ROLE_SECTIONS) do buckets[section.key] = {} end
-	for _, child in ipairs(playersNode:GetNodes()) do
-		local data = child:GetData()
-		local resultID = type(data) == "table" and data.resultID
-		if type(resultID) ~= "number" then return end
-		local roles = LFGReadRoles(resultID)
-		if not roles then return end
-		local placed = false
-		for _, key in ipairs({ "tank", "healer", "dps" }) do
-			if roles[key] then
-				table.insert(buckets[key], data)
-				placed = true
-			end
-		end
-		if not placed then table.insert(buckets.none, data) end
-	end
-
-	wipe(lfgRoleHeaders)
-	local insertAt = playersIndex
-	for _, section in ipairs(LFG_ROLE_SECTIONS) do
-		local list = buckets[section.key]
-		if #list > 0 then
-			local header = provider:InsertAtIndex({ dividerType = soloType, kuiRole = section.key, kuiCount = #list }, insertAt)
-			insertAt = insertAt + 1
-
-			header:SetCollapsed(lfgRoleCollapsed[section.key] and true or false, false, true)
-			for _, data in ipairs(list) do
-				header:Insert({ index = data.index, resultID = data.resultID, category = data.category })
-			end
-			lfgRoleHeaders[section.key] = header
-		end
-	end
-	provider:Remove(playersNode)
-end
-
-local function OnLFGRowInitialized(_, frame, node)
-	if not (frame and frame.CategoryLabel and type(node) == "table" and node.GetData) then return end
-	local data = node:GetData()
-	if type(data) ~= "table" or not data.dividerType then return end
-	if data.kuiRole then
-		frame.CategoryLabel:SetText(string.format("%s (%d)", LFG_ROLE_LABELS[data.kuiRole] or "", data.kuiCount or 0))
-		frame.CategoryLabel:Show()
-	end
-	local collapsed = node:IsCollapsed() and true or false
-	if frame.ExpandIcon then frame.ExpandIcon:SetShown(collapsed) end
-	if frame.CollapseIcon then frame.CollapseIcon:SetShown(not collapsed) end
-end
-
-local function HookLFGRoleSections()
-	if lfgRoleHooked then return end
-	local scrollBox = GetLFGScrollBox()
-	if not (scrollBox and scrollBox.RegisterCallback and ScrollBoxListMixin and ScrollBoxListMixin.Event
-		and ScrollBoxListMixin.Event.OnDataProviderReassigned and ScrollUtil and ScrollUtil.AddInitializedFrameCallback) then
-		print("|cffff6060Kain-UI Forever:|r couldn't reach the Group Finder list -- players won't be split by role.")
-		return
-	end
-	lfgRoleHooked = true
-	scrollBox:RegisterCallback(ScrollBoxListMixin.Event.OnDataProviderReassigned, function()
-		KUI:SplitLFGPlayersByRole()
-	end, lfgRoleOwner)
-	ScrollUtil.AddInitializedFrameCallback(scrollBox, OnLFGRowInitialized, lfgRoleOwner, false)
-end
-
-if EventUtil and EventUtil.ContinueOnAddOnLoaded then
-	EventUtil.ContinueOnAddOnLoaded(LFG_ADDON, HookLFGRoleSections)
 end
 
 local function FindOwnText(frame)
