@@ -91,7 +91,7 @@ footer a { color: var(--muted); }
 <main>
   <header>
     <div class="brand"><b>K-UI</b> · Problem report</div>
-    <div class="privacy">No character, realm or guild names are included.</div>
+    <div class="privacy" id="privacy">No character, realm or guild names are included.</div>
   </header>
 
   <div class="helper">
@@ -112,6 +112,7 @@ footer a { color: var(--muted); }
         <div class="fact"><span>Game build</span><b id="f-game"></b></div>
         <div class="fact"><span>Happened</span><b id="f-n"></b></div>
         <div class="fact"><span>When</span><b id="f-when"></b></div>
+        <div class="fact hidden" id="d-who"><span>Sent by</span><b id="f-who"></b></div>
       </div>
       <div class="details" id="details">
         <pre id="f-msg"></pre>
@@ -215,6 +216,7 @@ footer a { color: var(--muted); }
     var out = [];
     if (r.id) out.push("**Case:** " + r.id + "  ");
     if (r.mod) out.push("**Part of K-UI:** " + r.mod + "  ");
+    if (r.who) out.push("**Sent by:** " + r.who + "  ");
     out.push("**K-UI version:** " + (r.v || "?") + " · **Game:** " + (r.game || "?") + "  ");
     if (r.n) out.push("**Happened:** " + r.n + (r.n === "1" ? " time" : " times") + (r.when ? " · " + r.when : ""));
     out.push("", "### What I was doing", doing || "_(not given)_");
@@ -246,6 +248,12 @@ footer a { color: var(--muted); }
   $("f-game").textContent = r.game || "?";
   $("f-n").textContent = r.n ? r.n + (r.n === "1" ? " time" : " times") : "-";
   $("f-when").textContent = r.when || "-";
+  // Reports from Rev 306 on carry the character's name (who=; K-UI is used by one guild).
+  if (r.who) {
+    $("f-who").textContent = r.who;
+    $("d-who").classList.remove("hidden");
+    $("privacy").textContent = "Your character name is included and shows on the report. No realm or guild.";
+  }
   if (r.msg) $("f-msg").textContent = r.msg; else $("details").classList.add("hidden");
   if (r.s.length) $("f-stack").textContent = r.s.join("\n"); else $("d-stack").classList.add("hidden");
   if (r.addons) {
