@@ -2,6 +2,14 @@ local addonName, KUI = ...
 
 local PATCH_NOTES = {
 	{
+		version = "1.0.377",
+		sections = {
+			{ title = "Changes", items = {
+				"Problem reports now include your character name, so we can follow up with you in game. Your realm, guild and zone are still left out.",
+			} },
+		},
+	},
+	{
 		version = "1.0.376",
 		sections = {
 			{ title = "Fixed", items = {
@@ -41,7 +49,9 @@ local PATCH_NOTES = {
 		version = "1.0.371",
 		sections = {
 			{ title = "New", items = {
-				"Guildmates on your map. Guild members who run K-UI or the BH&G Kill List show as class-coloured dots on the world map and minimap, updated once a second, and they see you. Nothing is shared inside dungeons, raids, battlegrounds or arenas. It works with OpenMap's map, and guildmates who use Zmap see you and show on yours. Turn it off in the options (Show guildmates on the map) or with /gmap off; /gmap status shows who is sharing.",
+				"Guildmates on your map: guild members who run K-UI or the BH&G Kill List show as class-coloured dots on the world map and minimap, updated once a second, and they see you. It works with OpenMap's map, and guildmates who use Zmap see you and show on yours.",
+				"Nothing is shared inside dungeons, raids, battlegrounds or arenas.",
+				"Turn it off in the options (Show guildmates on the map) or with /gmap off; /gmap status shows who is sharing.",
 			} },
 		},
 	},
@@ -233,7 +243,7 @@ local PATCH_NOTES = {
 				"Quick Preset now also sets the Kained options: no fading, full-strength party when faded, out-of-range and in-combat party looks on, party in a column, PT Sans Narrow Bold, and every unit at its standard size and scale.",
 			} },
 			{ title = "Fixed", items = {
-				"Kained: the combat fader works. The game hides exact health and power numbers from addons, and the fader took that to mean you were hurt, so nothing ever faded. It now works like SUF's own fader: a ticked unit fades out of combat when you're not casting and its own unit (you, your pet, your target and so on) is at full health and mana, energy or focus. Your own panel also stays while you have a target.",
+				"Kained: units you tick to fade now fade out of combat once they're at full health and power.",
 				"Kained fonts now change when you pick one in /kuf. The text always stayed in PT Sans Narrow before.",
 				"/kuf opens on top of the /kui settings window instead of behind it.",
 				"/kuf says when the unit panels are unlocked, because they stay fully shown while you move them and only fade once locked.",

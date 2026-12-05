@@ -130,32 +130,37 @@ local function CleanLine(line)
 	return KUI.CutText(line, 200)
 end
 
+local TRACE_TAIL = 2
 local function Trace(stack)
-	local lines, oursPast = {}, nil
-	if type(stack) ~= "string" then return lines end
 	local all = {}
+	if type(stack) ~= "string" then return all end
 	for line in stack:gmatch("[^\n]+") do all[#all + 1] = line end
 	local first = 1
 	for i = #all, 1, -1 do
 		if all[i]:find("ErrorLog%.lua") then first = i + 1 break end
 	end
+	local lines = {}
 	for i = first, #all do
-		local line = all[i]
-		if not line:find("BugGrabber") then
-			line = CleanLine(line)
-			if #lines < MAX_TRACE_LINES then
-				lines[#lines + 1] = line
-			elseif not oursPast and line:find(FOLDER_PATTERN) then
-				oursPast = line
-			end
+		if not all[i]:find("BugGrabber") then lines[#lines + 1] = CleanLine(all[i]) end
+	end
+	local n = #lines
+	if n <= MAX_TRACE_LINES then return lines end
+
+	local headSize = MAX_TRACE_LINES - TRACE_TAIL - 1
+	local ours
+	for i = 1, n do
+		if lines[i]:find(FOLDER_PATTERN) then
+			if i > headSize and i <= n - TRACE_TAIL then ours = lines[i] end
+			break
 		end
 	end
-	if oursPast then
-		local any = false
-		for _, l in ipairs(lines) do if l:find(FOLDER_PATTERN) then any = true break end end
-		if not any then lines[MAX_TRACE_LINES - 1], lines[MAX_TRACE_LINES] = "...", oursPast end
-	end
-	return lines
+	if ours then headSize = headSize - 2 end
+	local kept = {}
+	for i = 1, headSize do kept[#kept + 1] = lines[i] end
+	kept[#kept + 1] = "..."
+	if ours then kept[#kept + 1] = ours; kept[#kept + 1] = "..." end
+	for i = n - TRACE_TAIL + 1, n do kept[#kept + 1] = lines[i] end
+	return kept
 end
 
 local function TaintedBy(msg)
