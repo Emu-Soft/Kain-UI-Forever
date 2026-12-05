@@ -272,7 +272,7 @@ local SCANS = {
 	"iconpickerscan", "macroscan", "fastlootscan", "contrastscan", "minimapposscan",
 	"chatshorthandscan", "chatnumscan", "chathistoryscan", "chatlinkscan", "minimapstratascan",
 	"tooltipscan", "borderscan", "actionbarscan", "rxpscan", "rxpfollowscan", "castbyscan",
-	"dielscan", "bagfixscan", "zonebarscan", "binscan", "squarescan", "lfgfieldscan", "diffscan",
+	"dielscan", "bagfixscan", "zonebarscan", "binscan", "squarescan", "lfgfieldscan", "lfgdebug", "diffscan",
 
 	"", "", "help", "help", "notacommand", "SNAPSHOT", "snapshot 2", "snapshot 99", "snapshot x",
 	"dumpframe", "dumpframe UIParent", "dumpframe NoSuchFrame_KUIStress", "factoryreset",

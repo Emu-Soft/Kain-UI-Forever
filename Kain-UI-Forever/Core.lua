@@ -253,6 +253,15 @@ local LFG_ROLE_SECTIONS = {
 	{ key = "none", label = "No Role" },
 }
 
+local LFG_DELISTED_COLOR = { r = 0.3, g = 0.3, b = 0.3 }
+local LFG_NOMATCH_COLOR = GRAY_FONT_COLOR or { r = 0.5, g = 0.5, b = 0.5 }
+local LFG_MATCH_COLOR = BRIGHTBLUE_FONT_COLOR or { r = 0.6, g = 0.8, b = 1 }
+local LFG_SELF_COLOR = LIGHTGREEN_FONT_COLOR or { r = 0.6, g = 1, b = 0.6 }
+local LFG_CLASS_ATLASES = {}
+for _, class in ipairs(CLASS_SORT_ORDER or {}) do
+	LFG_CLASS_ATLASES[class] = "groupfinder-icon-class-" .. string.lower(class)
+end
+
 local Readable = canaccessvalue or function() return true end
 
 local gf = {
@@ -265,34 +274,39 @@ local gf = {
 }
 KUI.GroupFinderList = gf
 
+local function Why(reason)
+	gf.why = reason
+	return nil
+end
+
 local function ReadResult(resultID)
-	if not Readable(resultID) or type(resultID) ~= "number" then return nil end
+	if not Readable(resultID) or type(resultID) ~= "number" then return Why("result id unreadable") end
 	local info = C_LFGList.GetSearchResultInfo(resultID)
 	if info == nil then return false end
-	if not Readable(info) then return nil end
+	if not Readable(info) then return Why("result info secret") end
 	local hasSelf, numMembers = info.hasSelf, info.numMembers
 
 	local fields = { hasSelf, numMembers, info.isDelisted, info.leaderName, info.activityIDs,
 		info.voiceMode, info.newPlayerFriendly, info.generalPlaystyle, info.comment }
 	for i = 1, 9 do
-		if not Readable(fields[i]) then return nil end
+		if not Readable(fields[i]) then return Why("result field " .. i .. " secret") end
 	end
-	if type(numMembers) ~= "number" or type(info.activityIDs) ~= "table" then return nil end
-	if canaccesstable and not canaccesstable(info.activityIDs) then return nil end
+	if type(numMembers) ~= "number" or type(info.activityIDs) ~= "table" then return Why("numMembers/activityIDs wrong type") end
+	if canaccesstable and not canaccesstable(info.activityIDs) then return Why("activityIDs table secret") end
 
 	local leader = C_LFGList.GetSearchResultLeaderInfo and C_LFGList.GetSearchResultLeaderInfo(resultID)
-	if leader ~= nil and not (Readable(leader) and Readable(leader.classFilename)) then return nil end
+	if leader ~= nil and not (Readable(leader) and Readable(leader.classFilename)) then return Why("leader info secret") end
 
 	local result = { hasSelf = hasSelf and true or false, solo = numMembers <= 1 }
 	if numMembers == 1 then
 		local player = C_LFGList.GetSearchResultPlayerInfo(resultID, 1)
 		if player ~= nil then
-			if not (Readable(player) and Readable(player.level) and Readable(player.classFilename)) then return nil end
+			if not (Readable(player) and Readable(player.level) and Readable(player.classFilename)) then return Why("player level/class secret") end
 			local roles = player.lfgRoles
 			if roles ~= nil then
-				if type(roles) ~= "table" or not Readable(roles) then return nil end
+				if type(roles) ~= "table" or not Readable(roles) then return Why("roles table secret") end
 				local tank, healer, dps = roles.tank, roles.healer, roles.dps
-				if not (Readable(tank) and Readable(healer) and Readable(dps)) then return nil end
+				if not (Readable(tank) and Readable(healer) and Readable(dps)) then return Why("role flag secret") end
 				result.roles = { tank = tank and true or false, healer = healer and true or false, dps = dps and true or false }
 			end
 		end
@@ -303,10 +317,10 @@ end
 local function ReadList()
 	local browse = _G.LFGBrowseFrame
 	local searching, failed, total, results = browse.searching, browse.searchFailed, browse.totalResults, browse.results
-	if not (Readable(searching) and Readable(failed) and Readable(total) and Readable(results)) then return nil end
+	if not (Readable(searching) and Readable(failed) and Readable(total) and Readable(results)) then return Why("search state secret") end
 
 	if searching or failed or total == 0 or type(results) ~= "table" then return {} end
-	if canaccesstable and not canaccesstable(results) then return nil end
+	if canaccesstable and not canaccesstable(results) then return Why("results table secret") end
 
 	local showCategories = LFGVANILLA_SETTING_BROWSE_SHOW_COLLAPSIBLE_CATEGORIES
 	local list, current, currentKind = {}, nil, nil
@@ -533,7 +547,7 @@ local function PaintResult(row)
 	if solo then
 		row.PartyIcon:Hide()
 		local member = C_LFGList.GetSearchResultPlayerInfo(id, 1)
-		local atlas = member and member.classFilename and LFGBROWSE_GROUPDATA_ATLASES and LFGBROWSE_GROUPDATA_ATLASES[member.classFilename]
+		local atlas = member and member.classFilename and LFG_CLASS_ATLASES[member.classFilename]
 		if member and member.level and atlas then
 			row.Level:SetText((LEVEL_ABBR or "Lvl") .. " " .. member.level)
 			row.Level:Show()
@@ -587,14 +601,14 @@ local function PaintResult(row)
 	end
 
 	local leader = C_LFGList.GetSearchResultLeaderInfo(id)
-	local nameColor = leader and leader.classFilename and RAID_CLASS_COLORS[leader.classFilename] or NORMAL_FONT_COLOR
-	local levelColor, activityColor = GRAY_FONT_COLOR, LFGBROWSE_ACTIVITY_NOMATCH_FONT_COLOR
+	local nameColor = leader and leader.classFilename and RAID_CLASS_COLORS[leader.classFilename] or NORMAL_FONT_COLOR or { r = 1, g = 0.82, b = 0 }
+	local levelColor, activityColor = LFG_NOMATCH_COLOR, LFG_NOMATCH_COLOR
 	if info.isDelisted or not matchesFilter then
-		nameColor, levelColor, activityColor = LFGBROWSE_DELISTED_FONT_COLOR, LFGBROWSE_DELISTED_FONT_COLOR, LFGBROWSE_DELISTED_FONT_COLOR
+		nameColor, levelColor, activityColor = LFG_DELISTED_COLOR, LFG_DELISTED_COLOR, LFG_DELISTED_COLOR
 	elseif info.hasSelf then
-		activityColor = LFGBROWSE_SELF_FONT_COLOR
+		activityColor = LFG_SELF_COLOR
 	elseif hasMatch then
-		activityColor = LFGBROWSE_ACTIVITY_MATCH_FONT_COLOR
+		activityColor = LFG_MATCH_COLOR
 	end
 
 	row.Name:SetWidth(0)
@@ -635,8 +649,12 @@ end
 
 local function PaintRow(row)
 	if ReadResult(row.resultID) == nil then StepAside() return end
-	local ok = pcall(PaintResult, row)
-	if not ok then StepAside() return end
+	local ok, err = pcall(PaintResult, row)
+	if not ok then
+		Why("row painter: " .. tostring(err))
+		StepAside()
+		return
+	end
 	UpdateZone(row)
 	PaintSelection(row)
 end
@@ -717,6 +735,7 @@ local function AddSection(provider, key, label, ids)
 end
 
 function KUI:RebuildGroupFinderList()
+	gf.updates = (gf.updates or 0) + 1
 	if not gf.built then return end
 	gf.build = (gf.build or 0) + 1
 	gf.stepping = false
@@ -767,6 +786,7 @@ local function BuildGroupFinderList()
 	local blizzBox = browse and browse.ScrollBox
 	if not (blizzBox and CreateScrollBoxListTreeListView and CreateTreeDataProvider and ScrollUtil
 		and ScrollUtil.InitScrollBoxListWithScrollBar and LFGBrowseGroupDataDisplay_Update and type(browse.UpdateResults) == "function") then
+		Why("not built: a game function or the list is missing")
 		print("|cffff6060Kain-UI Forever:|r couldn't reach the Group Finder list -- it keeps Blizzard's own look.")
 		return
 	end
@@ -841,6 +861,18 @@ local function BuildGroupFinderList()
 	gf.built = true
 	hooksecurefunc(browse, "UpdateResults", function() KUI:RebuildGroupFinderList() end)
 	if browse:IsShown() then KUI:RebuildGroupFinderList() end
+end
+
+function KUI:LFGDebugReport()
+	local browse = _G.LFGBrowseFrame
+	print("|cff33ff99Kain-UI Forever|r Group Finder list:")
+	print("  Group Finder loaded: " .. tostring(browse ~= nil) .. ", K-UI copy built: " .. tostring(gf.built))
+	print("  K-UI copy on screen: " .. tostring(gf.active) .. ", list updates seen: " .. tostring(gf.updates or 0))
+	if browse and browse.ScrollBox then print("  Blizzard list opacity: " .. tostring(browse.ScrollBox:GetAlpha())) end
+	print("  last reason it stepped aside: " .. tostring(gf.why or "none"))
+	local rows = 0
+	ForEachRow(function() rows = rows + 1 end)
+	print("  K-UI rows drawn: " .. rows .. ", in combat: " .. tostring(InCombatLockdown()))
 end
 
 function KUI:SetLFGZoneShown(enabled)
@@ -1347,6 +1379,8 @@ SlashCmdList["KAINUIFOREVER"] = function(msg)
 		KUI:MinimapButtonBinScanReport()
 	elseif command == "squarescan" and KUI.SquareMinimapScanReport then
 		KUI:SquareMinimapScanReport()
+	elseif command == "lfgdebug" and KUI.LFGDebugReport then
+		KUI:LFGDebugReport()
 	elseif command == "lfgfieldscan" and KUI.LFGFieldScanReport then
 		KUI:LFGFieldScanReport()
 	elseif command == "diffscan" and KUI.GuildDifficultyScanReport then
