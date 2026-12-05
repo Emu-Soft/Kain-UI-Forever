@@ -979,21 +979,15 @@ local function AutoOn()
 end
 
 local function BuildAutoLook(browse)
+
 	local refresh = browse.RefreshButton
-	if refresh then
-		local cover = CreateFrame("Button", nil, browse)
-		cover:SetAllPoints(refresh)
-		cover:SetFrameLevel(refresh:GetFrameLevel() + 10)
-		cover:EnableMouse(true)
-		cover:SetScript("OnEnter", function(self)
-			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-			GameTooltip:SetText("K:UI is auto refreshing this list", 1, 1, 1)
-			GameTooltip:AddLine("It searches again every 5 seconds or so while you play. Type /kui lfgauto off to refresh by hand.", nil, nil, nil, true)
+	if refresh and refresh.HookScript then
+		refresh:HookScript("OnEnter", function()
+			if not AutoOn() then return end
+			GameTooltip:AddLine("K:UI is auto refreshing this list", 1, 0.82, 0)
+			GameTooltip:AddLine("It searches again every 5 seconds or so while you play. You can still click to search now. Type /kui lfgauto off to refresh by hand only.", nil, nil, nil, true)
 			GameTooltip:Show()
 		end)
-		cover:SetScript("OnLeave", function() GameTooltip:Hide() end)
-		cover:Hide()
-		gf.refreshCover = cover
 	end
 
 	local status = CreateFrame("Frame", nil, browse)
@@ -1052,7 +1046,6 @@ function gf.UpdateAutoLook()
 		refresh:SetAlpha(on and 0.4 or 1)
 		if refresh.Icon and refresh.Icon.SetDesaturated then refresh.Icon:SetDesaturated(on) end
 	end
-	if gf.refreshCover then gf.refreshCover:SetShown(on) end
 	local dropdown = browse.CategoryDropdown
 	if gf.filterPoint == nil and dropdown and dropdown.GetPoint and dropdown:GetNumPoints() == 1 then
 		gf.filterPoint = { dropdown:GetPoint(1) }
