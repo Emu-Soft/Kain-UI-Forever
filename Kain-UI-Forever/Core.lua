@@ -885,17 +885,29 @@ local function SearchArgs()
 	return category, ids
 end
 
+local function Skip(reason)
+	gf.autoSkip = reason
+end
+
 local function AutoSearch()
-	if gf.autoBlocked or not (KUI.db and KUI.db.lfgAutoRefresh ~= false) then return end
+	gf.keysSeen = (gf.keysSeen or 0) + 1
+	if gf.autoBlocked then return Skip("stopped") end
+	if not (KUI.db and KUI.db.lfgAutoRefresh ~= false) then return Skip("turned off") end
 	local browse = _G.LFGBrowseFrame
-	if not (browse and browse:IsVisible()) or InCombatLockdown() then return end
-	if gf.container and gf.container:IsVisible() and gf.container:IsMouseOver() then return end
+	if not (browse and browse:IsVisible()) then return Skip("window closed") end
+	if InCombatLockdown() then return Skip("in combat") end
+	if gf.container and gf.container:IsVisible() and gf.container:IsMouseOver() then return Skip("pointer over the list") end
 	local searching = browse.searching
-	if not Readable(searching) or searching then return end
+	if not Readable(searching) or searching then return Skip("Blizzard's search running") end
 	local now = GetTime()
-	if now - gf.lastSearch < (gf.lastFailed and AUTO_FAIL_GAP or AUTO_GAP) then return end
+	local wait = (gf.lastFailed and AUTO_FAIL_GAP or AUTO_GAP) - (now - gf.lastSearch)
+	if wait > 0 then return Skip(string.format("waiting %.0fs", wait)) end
 	local category, ids = SearchArgs()
-	if not category then return end
+	if not category then
+		local dropdown = browse.CategoryDropdown
+		return Skip("no category (" .. type(dropdown) .. ", " .. tostring(type(dropdown) == "table" and Readable(dropdown.selectedCategoryID) and dropdown.selectedCategoryID or "?") .. ")")
+	end
+	Skip("none")
 	gf.lastSearch = now
 	gf.autoSearches = (gf.autoSearches or 0) + 1
 	C_LFGList.Search(category, 0, 0, nil, false, nil, ids)
@@ -925,6 +937,8 @@ end)
 
 local function BuildKeyWatcher(browse)
 	local keys = CreateFrame("Frame", nil, browse)
+
+	keys:SetAllPoints(browse)
 	keys:SetScript("OnKeyDown", function() AutoSearch() end)
 	gf.keys = keys
 	gf.ArmKeys = function()
@@ -1042,7 +1056,9 @@ function KUI:LFGDebugReport()
 	print("  K-UI rows drawn: " .. rows .. ", in combat: " .. tostring(InCombatLockdown()))
 	print("  auto refresh: " .. ((KUI.db and KUI.db.lfgAutoRefresh == false) and "off" or "on")
 		.. ", key watcher ready: " .. tostring(gf.keysArmed or false)
+		.. ", keys seen: " .. tostring(gf.keysSeen or 0)
 		.. ", searches sent: " .. tostring(gf.autoSearches or 0)
+		.. ", last skip: " .. tostring(gf.autoSkip or "none")
 		.. ", stopped: " .. tostring(gf.autoBlocked or "no")
 		.. ", last search failed: " .. tostring(gf.lastFailed or false)
 		.. (gf.failReason and (" (" .. tostring(gf.failReason) .. ")") or ""))
