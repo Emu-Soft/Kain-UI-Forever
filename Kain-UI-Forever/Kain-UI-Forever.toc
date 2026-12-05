@@ -45,6 +45,7 @@ CameraTweaks.lua
 NamePlates.lua
 MailFix.lua
 ErrorText.lua
+InstanceReset.lua
 languages\Common.lua
 languages\Orcish.lua
 languages\Undead.lua
