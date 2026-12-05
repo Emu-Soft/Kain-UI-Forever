@@ -45,6 +45,13 @@ CameraTweaks.lua
 NamePlates.lua
 MailFix.lua
 ErrorText.lua
+languages\Common.lua
+languages\Orcish.lua
+languages\Undead.lua
+languages\Taurahe.lua
+languages\Zandali.lua
+languages\Thalassian.lua
+Hermes.lua
 KLift.lua
 KLiftSim.lua
 KLiftSimRogue.lua

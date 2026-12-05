@@ -1030,6 +1030,7 @@ local HELP_COMMANDS = {
 	{ "/kmarket or /km", "K-Market: your gold over time, item groups, mailing groups to your bank alt or crafters, and posting or cancelling them on the Auction House." },
 	{ "/rl", "Reload your interface." },
 	{ "/flip", "Flip a coin as an emote (also /coin)." },
+	{ "/cf", "Say something the other faction can read (also /common, /orcish, /hermes). /ycf yells it." },
 }
 local HELP_FOOTER = "Anywhere /kui is shown, /kainui works too."
 

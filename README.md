@@ -59,6 +59,7 @@ Hover the small **i** icons in the settings to read what an option does. The blu
 - **Emoji**: type codes like `:smile:` or pick one from the face button by the chat box. Over 1,500 to choose from.
 - **Movable social button**: drag the friends button anywhere; friend pop-ups follow it.
 - **Recent Allies notes**: right-click someone in Recent Allies and choose *Set Note*. All your characters can see it.
+- **Hermes (talk to the other faction)**: `/cf hello` says a message the other faction can read; `/ycf` yells it (also `/common`, `/orcish`, `/hermes`). Hermes is by Meli, used with thanks. If you have Hermes installed on its own, it keeps doing the job.
 
 ### Minimap
 - **Square Minimap** with a metal border and soft inner shadow.
