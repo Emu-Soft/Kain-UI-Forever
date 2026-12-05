@@ -2,6 +2,14 @@ local addonName, KUI = ...
 
 local PATCH_NOTES = {
 	{
+		version = "1.0.379",
+		sections = {
+			{ title = "New", items = {
+				"Reset all instances now tells you in chat whether it worked: the instance was reset, players are still inside, or there was nothing to reset.",
+			} },
+		},
+	},
+	{
 		version = "1.0.378",
 		sections = {
 			{ title = "New", items = {
