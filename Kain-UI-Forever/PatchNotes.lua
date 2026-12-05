@@ -2,6 +2,15 @@ local addonName, KUI = ...
 
 local PATCH_NOTES = {
 	{
+		version = "1.0.378",
+		sections = {
+			{ title = "New", items = {
+				"Group Finder: the list looks for new groups by itself while it's open, about every 5 seconds as you move, cast or type. New groups glow gold for a moment, the group you picked stays picked, and a line under the filters shows when it last updated. /kui lfgauto off turns it off.",
+				"Group Finder: hold Shift and left-click a player to invite them straight away.",
+			} },
+		},
+	},
+	{
 		version = "1.0.377",
 		sections = {
 			{ title = "Changes", items = {
