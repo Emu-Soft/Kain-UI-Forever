@@ -212,6 +212,7 @@ local TOGGLES = {
 	{ key = "convertImperialToMetric", set = "SetConvertImperialToMetric" },
 	{ key = "followRXPObjectives", set = "SetFollowRXPObjectives" },
 	{ key = "lfgShowZone", set = "SetLFGZoneShown", get = NotFalse("lfgShowZone") },
+	{ key = "lfgAutoRefresh", set = "SetLFGAutoRefresh", get = NotFalse("lfgAutoRefresh") },
 	{ key = "mailAutoSubject", set = "SetMailAutoSubject", get = NotFalse("mailAutoSubject") },
 	{ key = "hideErrorText", set = "SetHideErrorText" },
 	{ key = "microMenuHidden", set = "SetMicroMenuHidden" },

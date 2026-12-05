@@ -1038,6 +1038,7 @@ local HELP_COMMANDS = {
 	{ "/kui installmacros", "Add the starter macros again." },
 	{ "/kui weaponswap", "Rebuild the weapon swap macro." },
 	{ "/kui linksoff", "Switch Enhance Chat off straight away, if chat ever misbehaves." },
+	{ "/kui lfgauto off", "Stop the Group Finder list searching again by itself as you play. /kui lfgauto on turns it back on." },
 	{ "/kui gcdw", "GCDWatch: open its settings and list its commands (on, off, status, unlock, lock, preview)." },
 	{ "/kui factoryreset confirm", "Erase all of this addon's settings and start fresh. Can't be undone." },
 	{ "/kainuiemoji on", "Show emoji in chat. /kainuiemoji off hides them." },

@@ -46,6 +46,7 @@ KUI.defaults = {
 	convertImperialToMetric = false,
 	followRXPObjectives = false,
 	lfgShowZone = true,
+	lfgAutoRefresh = true,
 	mailAutoSubject = true,
 	levelUpScreenshot = false,
 	hideErrorText = false,
@@ -271,6 +272,10 @@ local gf = {
 	collapsed = {},
 	zoneParts = setmetatable({}, { __mode = "k" }),
 	ownScripts = setmetatable({}, { __mode = "k" }),
+	newMarks = setmetatable({}, { __mode = "k" }),
+	fresh = {},
+	keyOf = {},
+	lastSearch = 0,
 }
 KUI.GroupFinderList = gf
 
@@ -297,7 +302,8 @@ local function ReadResult(resultID)
 	local leader = C_LFGList.GetSearchResultLeaderInfo and C_LFGList.GetSearchResultLeaderInfo(resultID)
 	if leader ~= nil and not (Readable(leader) and Readable(leader.classFilename)) then return Why("leader info secret") end
 
-	local result = { hasSelf = hasSelf and true or false, solo = numMembers <= 1 }
+	local result = { hasSelf = hasSelf and true or false, solo = numMembers <= 1,
+		key = type(info.leaderName) == "string" and info.leaderName ~= "" and info.leaderName or resultID }
 	if numMembers == 1 then
 		local player = C_LFGList.GetSearchResultPlayerInfo(resultID, 1)
 		if player ~= nil then
@@ -319,16 +325,18 @@ local function ReadList()
 	local searching, failed, total, results = browse.searching, browse.searchFailed, browse.totalResults, browse.results
 	if not (Readable(searching) and Readable(failed) and Readable(total) and Readable(results)) then return Why("search state secret") end
 
-	if searching or failed or total == 0 or type(results) ~= "table" then return {} end
+	if searching or failed then return { pending = true } end
+	if total == 0 or type(results) ~= "table" then return {} end
 	if canaccesstable and not canaccesstable(results) then return Why("results table secret") end
 
 	local showCategories = LFGVANILLA_SETTING_BROWSE_SHOW_COLLAPSIBLE_CATEGORIES
-	local list, current, currentKind = {}, nil, nil
+	local list, current, currentKind = { keyOf = {} }, nil, nil
 	for index = 1, #results do
 		local id = results[index]
 		local r = ReadResult(id)
 		if r == nil then return nil end
 		if r then
+			list.keyOf[id] = r.key
 			local kind = nil
 			if not r.hasSelf then kind = r.solo and "solo" or "group" end
 			if showCategories and kind and kind ~= currentKind then
@@ -695,6 +703,56 @@ local function OnRowEvent(row, event, resultID)
 	end
 end
 
+local NEW_MARK_SECONDS = 8
+local NEW_MARK_ALPHA = 0.3
+
+local function UpdateNewMark(row, now)
+	local key = type(row.resultID) == "number" and gf.keyOf[row.resultID]
+	local gone = key and gf.fresh[key]
+	local mark = gf.newMarks[row]
+	if not gone or gone <= now then
+		if mark then mark:Hide() end
+		return
+	end
+	if not mark then
+		mark = row:CreateTexture(nil, "BACKGROUND", nil, 7)
+		mark:SetAllPoints(row)
+		mark:SetColorTexture(1, 0.82, 0, 1)
+		mark:SetBlendMode("ADD")
+		gf.newMarks[row] = mark
+	end
+	mark:SetAlpha(NEW_MARK_ALPHA * (gone - now) / NEW_MARK_SECONDS)
+	mark:Show()
+end
+
+local function FadeNewMarks(self, elapsed)
+	gf.fadeWait = (gf.fadeWait or 0) + elapsed
+	if gf.fadeWait < 0.05 then return end
+	gf.fadeWait = 0
+	local now = GetTime()
+	for key, gone in pairs(gf.fresh) do
+		if gone <= now then gf.fresh[key] = nil end
+	end
+	ForEachRow(function(row) UpdateNewMark(row, now) end)
+	if next(gf.fresh) == nil then self:SetScript("OnUpdate", nil) end
+end
+
+local function SearchSignature()
+	local browse = _G.LFGBrowseFrame
+	local dropdown = browse.CategoryDropdown
+	local category = type(dropdown) == "table" and dropdown.selectedCategoryID
+	if category == nil or not Readable(category) then return nil end
+	local ids = {}
+	local values = browse.ActivityDropdown and browse.ActivityDropdown.selectedValues
+	if type(values) == "table" and Readable(values) and not (canaccesstable and not canaccesstable(values)) then
+		for _, v in ipairs(values) do
+			if Readable(v) then ids[#ids + 1] = tostring(v) end
+		end
+		table.sort(ids)
+	end
+	return tostring(category) .. ":" .. table.concat(ids, ",")
+end
+
 local function InitResultRow(row, node)
 	if not gf.ownScripts[row] then
 		gf.ownScripts[row] = true
@@ -710,6 +768,7 @@ local function InitResultRow(row, node)
 	row.hasSelf = false
 	HideZone(row)
 	PaintRow(row)
+	UpdateNewMark(row, GetTime())
 end
 
 local function InitHeaderRow(frame, node)
@@ -774,10 +833,116 @@ function KUI:RebuildGroupFinderList()
 		end
 	end
 
+	local keyOf = list.keyOf or {}
+	local pickedKey = gf.selected and gf.keyOf[gf.selected] or gf.pickedKey
+	gf.pickedKey = list.pending and pickedKey or nil
 	gf.selected = nil
+	if pickedKey ~= nil then
+		for id, key in pairs(keyOf) do
+			if key == pickedKey then
+				local info = C_LFGList.GetSearchResultInfo(id)
+				local delisted = info and Readable(info) and info.isDelisted
+				if info and Readable(delisted) and not delisted then gf.selected = id end
+				break
+			end
+		end
+	end
+
+	gf.keyOf = keyOf
+	if not list.pending then
+		local signature, now = SearchSignature(), GetTime()
+		if gf.seenKeys and signature ~= nil and signature == gf.seenSignature then
+			for _, key in pairs(keyOf) do
+				if not gf.seenKeys[key] then gf.fresh[key] = now + NEW_MARK_SECONDS end
+			end
+		else
+			gf.fresh = {}
+		end
+		gf.seenKeys, gf.seenSignature = {}, signature
+		for _, key in pairs(keyOf) do gf.seenKeys[key] = true end
+		gf.container:SetScript("OnUpdate", next(gf.fresh) and FadeNewMarks or nil)
+	end
 	ShowOurs(true)
 	gf.scrollBox:SetDataProvider(provider, ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosition)
 	UpdateButtons()
+end
+
+local AUTO_GAP = 15
+local AUTO_FAIL_GAP = 60
+
+local function SearchArgs()
+	local browse = _G.LFGBrowseFrame
+	local dropdown = browse.CategoryDropdown
+	local category = type(dropdown) == "table" and dropdown.selectedCategoryID
+	if not Readable(category) or type(category) ~= "number" or category <= 0 then return nil end
+	local ids = browse.ActivityDropdown and browse.ActivityDropdown.selectedValues
+	if type(ids) ~= "table" or not Readable(ids) or #ids == 0 then
+		if type(LFGUtil_GetFilteredActivities) ~= "function" then return nil end
+		local ok, all = pcall(LFGUtil_GetFilteredActivities, category)
+		if not ok or type(all) ~= "table" then return nil end
+		ids = all
+	end
+	return category, ids
+end
+
+local function AutoSearch()
+	if gf.autoBlocked or not (KUI.db and KUI.db.lfgAutoRefresh ~= false) then return end
+	local browse = _G.LFGBrowseFrame
+	if not (browse and browse:IsVisible()) or InCombatLockdown() then return end
+	if gf.container and gf.container:IsVisible() and gf.container:IsMouseOver() then return end
+	local searching = browse.searching
+	if not Readable(searching) or searching then return end
+	local now = GetTime()
+	if now - gf.lastSearch < (gf.lastFailed and AUTO_FAIL_GAP or AUTO_GAP) then return end
+	local category, ids = SearchArgs()
+	if not category then return end
+	gf.lastSearch = now
+	gf.autoSearches = (gf.autoSearches or 0) + 1
+	C_LFGList.Search(category, 0, 0, nil, false, nil, ids)
+end
+gf.AutoSearch = AutoSearch
+
+local autoEvents = CreateFrame("Frame")
+autoEvents:RegisterEvent("LFG_LIST_SEARCH_RESULTS_RECEIVED")
+autoEvents:RegisterEvent("LFG_LIST_SEARCH_FAILED")
+autoEvents:RegisterEvent("ADDON_ACTION_BLOCKED")
+autoEvents:RegisterEvent("ADDON_ACTION_FORBIDDEN")
+autoEvents:SetScript("OnEvent", function(self, event, a1, a2)
+	if event == "LFG_LIST_SEARCH_RESULTS_RECEIVED" then
+
+		gf.lastSearch, gf.lastFailed = GetTime(), false
+	elseif event == "LFG_LIST_SEARCH_FAILED" then
+		gf.lastSearch, gf.lastFailed = GetTime(), true
+		gf.failReason = Readable(a1) and a1 or nil
+	elseif event == "PLAYER_REGEN_ENABLED" then
+		self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+		if gf.ArmKeys then gf.ArmKeys() end
+	elseif a1 == addonName and Readable(a2) and type(a2) == "string" and a2:find("Search", 1, true) then
+		gf.autoBlocked = event
+		if gf.keys then gf.keys:Hide() end
+	end
+end)
+
+local function BuildKeyWatcher(browse)
+	local keys = CreateFrame("Frame", nil, browse)
+	keys:SetScript("OnKeyDown", function() AutoSearch() end)
+	gf.keys = keys
+	gf.ArmKeys = function()
+		if gf.keysArmed or gf.autoBlocked then return end
+		if InCombatLockdown() then
+			autoEvents:RegisterEvent("PLAYER_REGEN_ENABLED")
+			return
+		end
+		local ok = pcall(keys.SetPropagateKeyboardInput, keys, true)
+		if ok and keys.GetPropagateKeyboardInput then ok = keys:GetPropagateKeyboardInput() and true or false end
+		if not ok then
+			gf.autoBlocked = "key watcher refused"
+			return
+		end
+		pcall(keys.EnableKeyboard, keys, true)
+		gf.keysArmed = true
+	end
+	gf.ArmKeys()
 end
 
 local function BuildGroupFinderList()
@@ -858,6 +1023,8 @@ local function BuildGroupFinderList()
 		if gf.inviteFunc then gf.inviteFunc() end
 	end)
 
+	BuildKeyWatcher(browse)
+
 	gf.built = true
 	hooksecurefunc(browse, "UpdateResults", function() KUI:RebuildGroupFinderList() end)
 	if browse:IsShown() then KUI:RebuildGroupFinderList() end
@@ -873,6 +1040,17 @@ function KUI:LFGDebugReport()
 	local rows = 0
 	ForEachRow(function() rows = rows + 1 end)
 	print("  K-UI rows drawn: " .. rows .. ", in combat: " .. tostring(InCombatLockdown()))
+	print("  auto refresh: " .. ((KUI.db and KUI.db.lfgAutoRefresh == false) and "off" or "on")
+		.. ", key watcher ready: " .. tostring(gf.keysArmed or false)
+		.. ", searches sent: " .. tostring(gf.autoSearches or 0)
+		.. ", stopped: " .. tostring(gf.autoBlocked or "no")
+		.. ", last search failed: " .. tostring(gf.lastFailed or false)
+		.. (gf.failReason and (" (" .. tostring(gf.failReason) .. ")") or ""))
+end
+
+function KUI:SetLFGAutoRefresh(enabled)
+	if not KUI.db then return end
+	KUI.db.lfgAutoRefresh = enabled and true or false
 end
 
 function KUI:SetLFGZoneShown(enabled)
@@ -1224,6 +1402,7 @@ KUI.USER_COMMANDS = {
 	resetdrag = true, resetlootroll = true, zonebarreset = true, xpreset = true,
 	installmacros = true, weaponswap = true, linksoff = true, clearerrors = true, report = true, bugtest = true,
 	enabledev = true, disabledev = true, gcdw = true,
+	lfgauto = true,
 	unlock = true, lock = true, reset = true,
 }
 
@@ -1379,6 +1558,11 @@ SlashCmdList["KAINUIFOREVER"] = function(msg)
 		KUI:MinimapButtonBinScanReport()
 	elseif command == "squarescan" and KUI.SquareMinimapScanReport then
 		KUI:SquareMinimapScanReport()
+	elseif command == "lfgauto" and KUI.SetLFGAutoRefresh then
+		local arg = (rest or ""):lower():match("^%s*(%S*)")
+		if arg == "on" or arg == "off" then KUI:SetLFGAutoRefresh(arg == "on") end
+		local on = not (KUI.db and KUI.db.lfgAutoRefresh == false)
+		print("|cff33ff99Kain-UI Forever:|r Group Finder refreshes by itself: " .. (on and "on" or "off") .. " (/kui lfgauto on|off)")
 	elseif command == "lfgdebug" and KUI.LFGDebugReport then
 		KUI:LFGDebugReport()
 	elseif command == "lfgfieldscan" and KUI.LFGFieldScanReport then
