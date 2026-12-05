@@ -871,7 +871,7 @@ function KUI:RebuildGroupFinderList()
 	UpdateButtons()
 end
 
-local AUTO_GAP = 15
+local AUTO_GAP = 5
 local AUTO_FAIL_GAP = 60
 
 local function SearchArgs()
@@ -971,7 +971,8 @@ local function BuildKeyWatcher(browse)
 	gf.ArmKeys()
 end
 
-local INDICATOR_Y = -84
+local FILTER_LIFT = 7
+local INDICATOR_Y = -74 + FILTER_LIFT / 2
 
 local function AutoOn()
 	return not gf.autoBlocked and gf.keysArmed and KUI.db and KUI.db.lfgAutoRefresh ~= false
@@ -987,7 +988,7 @@ local function BuildAutoLook(browse)
 		cover:SetScript("OnEnter", function(self)
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 			GameTooltip:SetText("K:UI is auto refreshing this list", 1, 1, 1)
-			GameTooltip:AddLine("It searches again every 15 seconds or so while you play. Type /kui lfgauto off to refresh by hand.", nil, nil, nil, true)
+			GameTooltip:AddLine("It searches again every 5 seconds or so while you play. Type /kui lfgauto off to refresh by hand.", nil, nil, nil, true)
 			GameTooltip:Show()
 		end)
 		cover:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -1052,6 +1053,16 @@ function gf.UpdateAutoLook()
 		if refresh.Icon and refresh.Icon.SetDesaturated then refresh.Icon:SetDesaturated(on) end
 	end
 	if gf.refreshCover then gf.refreshCover:SetShown(on) end
+	local dropdown = browse.CategoryDropdown
+	if gf.filterPoint == nil and dropdown and dropdown.GetPoint and dropdown:GetNumPoints() == 1 then
+		gf.filterPoint = { dropdown:GetPoint(1) }
+	end
+	local fp = gf.filterPoint
+	if fp and gf.filterLifted ~= on and not InCombatLockdown() then
+		dropdown:ClearAllPoints()
+		dropdown:SetPoint(fp[1], fp[2], fp[3], fp[4], fp[5] + (on and FILTER_LIFT or 0))
+		gf.filterLifted = on
+	end
 	if gf.status then
 		gf.status:SetShown(on)
 		if on then gf.UpdateIndicator() end
