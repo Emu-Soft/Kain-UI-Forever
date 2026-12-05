@@ -2,29 +2,10 @@ local addonName, KUI = ...
 
 local PATCH_NOTES = {
 	{
-		version = "1.0.376",
-		sections = {
-			{ title = "Fixed", items = {
-				"Group Finder: the Tank, Healer and DPS lists and each player's zone are back (1.0.375 showed the game's plain list).",
-			} },
-		},
-	},
-	{
 		version = "1.0.375",
 		sections = {
 			{ title = "New", items = {
 				"Hermes is built in: type /cf to say something the other faction can read (/ycf yells it). Hermes is by Meli, used with thanks. If you have Hermes installed on its own, it keeps doing the job.",
-			} },
-			{ title = "Fixed", items = {
-				"Group Finder: fixed an error in a party during combat, and searches that the game could stop after using the Group Finder. The Tank, Healer and DPS lists and each player's zone look the same as before.",
-			} },
-		},
-	},
-	{
-		version = "1.0.374",
-		sections = {
-			{ title = "Changes", items = {
-				"Problem reports carry more detail, so the cause is quicker to find.",
 			} },
 		},
 	},
@@ -62,9 +43,6 @@ local PATCH_NOTES = {
 				"/kl sim works out which rotation and opener do the most damage for your character as it is right now, at fight lengths from 15 seconds to 2 minutes (/kl sim trash for open-world mobs). Rogues first; more classes are coming.",
 				"/kos me shows your full name as the guild sees it, /kos surname <name> looks up someone's surname (with no name, your target's), and /kos surnames lists every guildmate's full name the Kill List knows.",
 			} },
-			{ title = "Fixed", items = {
-				"Kill List: names show the player's real surname. Before, your own name showed with the server's code name (like CAMWOWAU1Realm2PvP) and guildmates' names had a stray \"Unknown\" on the end. Each player's Kill List now tells the guild their own full name, and older entries are tidied up.",
-			} },
 		},
 	},
 	{
@@ -84,18 +62,12 @@ local PATCH_NOTES = {
 			{ title = "New", items = {
 				"K-Market (button in the settings): a gold graph, item groups, mailing groups to your bank alt or crafters, quick listing from the Sell tab at the going price (no undercutting), cancelling auctions with a cheaper one up, and its own mailbox window.",
 				"K-Market sorts your items into ready-made groups (crafting reagents by profession, cloth, bind-on-equip gear, potions) and shows what is profitable to craft beside the profession window.",
-				"K-Market has a short tutorial with pictures (press Tutorial at the top of its window) that ends on a set-up checklist: each step ticks itself off when done, and Go takes you there. After Show me or Go, Back to Tutorial (the same button) returns you to the page you were on. The first time you use the mailbox, the Auction House and the Dashboard, a small tip points at the button to press.",
+				"K-Market has a short tutorial with pictures (press Tutorial at the top of its window) that ends on a set-up checklist, and small tips point at the right button the first time you use the mailbox and the Auction House.",
 				"Hovering K-Market's Total Gold lists the gold on each of your characters.",
 				"K-Market's operation settings each say what they do, with an example of what to type and what 0 means. Auctioning operations have a Recommended prices button (minimum 80% of market, normal at market, maximum double), and warn you when the minimum is 0.",
 				"K-Market's Auction House panel shows the value of your auctions still up and of those sold and waiting in the mail.",
 				"K-Market reads hourly auction prices from the free K-Market Prices app (github.com/Emu-Soft/K-Market-Prices): item tooltips show its K-Market Value, the newest auction price, with how long ago it was updated (green when fresh, red once a day old), and post prices can follow the market, for example 90% market. Type /km prices to see how fresh they are.",
 				"The Auction House, Guild and Looking For Group windows can be dragged with Global Dragging, each keeping its own spot.",
-			} },
-			{ title = "Changes", items = {
-				"K-Market mails your characters by their full name with the space (Bestbuys Bigwarehouse), as the game's own mail window does, so it no longer asks if you know them.",
-			} },
-			{ title = "Fixed", items = {
-				"Kill on Sight: the Horde Scum Nearby window is back to its old width and only grows wider when a long name needs the room.",
 			} },
 		},
 	},
@@ -219,7 +191,7 @@ local PATCH_NOTES = {
 		version = "1.0.345",
 		sections = {
 			{ title = "Fixed", items = {
-				"KUF: Target Marker Icons are now visible on the player & target frames.",
+				"KUF: raid target markers now show on the player and target panels.",
 			} },
 		},
 	},
@@ -235,19 +207,19 @@ local PATCH_NOTES = {
 		version = "1.0.343",
 		sections = {
 			{ title = "New", items = {
-				"Kained: set the width and height of each frame in /kuf (party sets all four members at once). Bars, portrait and text fit themselves to the new size, and Reset sizes and scales puts everything back. The /kuf menu is laid out as one table, a row per frame, with Party and Text options side by side underneath.",
-				"Kained: each frame you tick to fade in /kuf gets its own Faded alpha slider, so your party can stay half-visible while your own frame disappears completely.",
+				"Kained: set the width and height of each unit in /kuf (party sets all four members at once). Bars, portrait and text fit themselves to the new size, and Reset sizes and scales puts everything back. The /kuf menu is laid out as one table, a row per unit, with Party and Text options side by side underneath.",
+				"Kained: each unit you tick to fade in /kuf gets its own Faded alpha slider, so your party can stay half-visible while your own panel disappears completely.",
 				"Kained party, for healers: a member your heals can't reach fades with a grey wash over their bars (names and numbers stay readable on top), an offline member shows fully grey at full strength, and a member who is fighting gets a red edge and crossed swords in the corner, at full strength even while faded, so it's clear at a glance who's out of reach and who has pulled. Both can be switched off in /kuf.",
 				"The font menus in /kuf show each choice in its own font, so you can see what you're getting before you pick it: each font, each of its styles, and each outline.",
 			} },
 			{ title = "Changed", items = {
-				"Quick Preset now also sets the Kained options: no fading, full-strength party when faded, out-of-range and in-combat party looks on, party in a column, PT Sans Narrow Bold, and every frame at its standard size and scale.",
+				"Quick Preset now also sets the Kained options: no fading, full-strength party when faded, out-of-range and in-combat party looks on, party in a column, PT Sans Narrow Bold, and every unit at its standard size and scale.",
 			} },
 			{ title = "Fixed", items = {
-				"Kained: the combat fader works. The game hides exact health and power numbers from addons, and the fader took that to mean you were hurt, so nothing ever faded. It now works like Shadowed Unit Frames' own fader: a ticked frame fades out of combat when you're not casting and its own unit (you, your pet, your target and so on) is at full health and mana, energy or focus. Your own frame also stays while you have a target.",
+				"Kained: the combat fader works. The game hides exact health and power numbers from addons, and the fader took that to mean you were hurt, so nothing ever faded. It now works like SUF's own fader: a ticked unit fades out of combat when you're not casting and its own unit (you, your pet, your target and so on) is at full health and mana, energy or focus. Your own panel also stays while you have a target.",
 				"Kained fonts now change when you pick one in /kuf. The text always stayed in PT Sans Narrow before.",
 				"/kuf opens on top of the /kui settings window instead of behind it.",
-				"/kuf says when the frames are unlocked, because they stay fully shown while you move them and only fade once locked.",
+				"/kuf says when the unit panels are unlocked, because they stay fully shown while you move them and only fade once locked.",
 			} },
 		},
 	},
@@ -255,7 +227,7 @@ local PATCH_NOTES = {
 		version = "1.0.342",
 		sections = {
 			{ title = "New", items = {
-				"Kained options: type /kuf (or press Kained options under Unit Frames in /kui) for a menu of its own. Pick which frames fade out of combat (your own frame as before, and now your pet, target, focus, their targets and party too) and how much of them still shows when faded. Scale each frame on its own, from half size to double. Stack your party side by side instead of in a column. Unlock, reset positions and reset scales are there too.",
+				"Kained options: type /kuf (or press Kained options in /kui) for a menu of its own. Pick which units fade out of combat (yourself as before, and now your pet, target, focus, their targets and party too) and how much of them still shows when faded. Scale each one on its own, from half size to double. Stack your party side by side instead of in a column. Unlock, reset positions and reset scales are there too.",
 				"Kained fonts: pick the text font in /kuf. PT Sans Narrow (the default), PT Sans and Roboto Condensed come with the addon in regular, bold, italic and bold italic where the font has them, along with the game's own Friz Quadrata, Arial Narrow, Morpheus and Skurri. An outline or thick outline can go around any of them. PT Sans is by ParaType under the SIL Open Font License, and Roboto Condensed is by Google under the Apache License 2.0; both licences are in the Media\\Fonts folder.",
 				"Kained party: members out of reach of your heals fade, and a debuff your class can remove shows big beside that member, edged in its colour (poison green, magic blue and so on), so it's easy to spot and cleanse.",
 				"Kained shows what a cast will do, like Blizzard's own bars: while you cast, the mana the spell will cost shows as a lighter stretch at the end of your mana bar, and heals on their way to you, your pet, your target, your focus or your party show as a green stretch past their health.",
@@ -319,7 +291,7 @@ local PATCH_NOTES = {
 		version = "1.0.301",
 		sections = {
 			{ title = "Fixed", items = {
-				"Typing in chat no longer throws \"secret string\" errors from Emoji.lua when chat is restricted.",
+				"Typing in chat no longer throws errors from Emoji.lua when chat is restricted.",
 			} },
 		},
 	},
@@ -1162,6 +1134,24 @@ end
 
 function KUI:GetNotesVersion()
 	return PATCH_NOTES[1] and PATCH_NOTES[1].version or "?"
+end
+
+local function VersionParts(v)
+	local parts = {}
+	for n in tostring(v):gmatch("%d+") do parts[#parts + 1] = tonumber(n) end
+	return parts
+end
+
+function KUI:GetShownVersion()
+	local notes, toc = KUI:GetNotesVersion(), KUI:GetAddonVersion()
+	if toc == "?" then return notes end
+	if notes == "?" then return toc end
+	local a, b = VersionParts(notes), VersionParts(toc)
+	for i = 1, math.max(#a, #b) do
+		local x, y = a[i] or 0, b[i] or 0
+		if x ~= y then return x > y and notes or toc end
+	end
+	return notes
 end
 
 function KUI:GetAddonVersion()

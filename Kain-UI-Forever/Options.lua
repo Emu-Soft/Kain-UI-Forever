@@ -521,7 +521,7 @@ local function BuildPanel()
 	local versionText = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	versionText:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -18, 10)
 
-	versionText:SetText("v" .. ((KUI.GetNotesVersion and KUI:GetNotesVersion()) or (KUI.GetAddonVersion and KUI:GetAddonVersion()) or "?"))
+	versionText:SetText("v" .. ((KUI.GetShownVersion and KUI:GetShownVersion()) or (KUI.GetAddonVersion and KUI:GetAddonVersion()) or "?"))
 
 	local logo = f:CreateTexture(nil, "OVERLAY")
 	logo:SetTexture("Interface\\AddOns\\" .. addonName .. "\\Media\\Logo.blp")
