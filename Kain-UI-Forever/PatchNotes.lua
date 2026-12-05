@@ -2,10 +2,21 @@ local addonName, KUI = ...
 
 local PATCH_NOTES = {
 	{
+		version = "1.0.376",
+		sections = {
+			{ title = "Fixed", items = {
+				"Group Finder: the Tank, Healer and DPS lists and each player's zone show again.",
+			} },
+		},
+	},
+	{
 		version = "1.0.375",
 		sections = {
 			{ title = "New", items = {
 				"Hermes is built in: type /cf to say something the other faction can read (/ycf yells it). Hermes is by Meli, used with thanks. If you have Hermes installed on its own, it keeps doing the job.",
+			} },
+			{ title = "Fixed", items = {
+				"Group Finder: no more error in a party during combat, and searches no longer get stopped after using it.",
 			} },
 		},
 	},
@@ -43,6 +54,9 @@ local PATCH_NOTES = {
 				"/kl sim works out which rotation and opener do the most damage for your character as it is right now, at fight lengths from 15 seconds to 2 minutes (/kl sim trash for open-world mobs). Rogues first; more classes are coming.",
 				"/kos me shows your full name as the guild sees it, /kos surname <name> looks up someone's surname (with no name, your target's), and /kos surnames lists every guildmate's full name the Kill List knows.",
 			} },
+			{ title = "Fixed", items = {
+				"Kill List: names show each player's real surname, without the server's code name or a stray \"Unknown\" on the end.",
+			} },
 		},
 	},
 	{
@@ -68,6 +82,9 @@ local PATCH_NOTES = {
 				"K-Market's Auction House panel shows the value of your auctions still up and of those sold and waiting in the mail.",
 				"K-Market reads hourly auction prices from the free K-Market Prices app (github.com/Emu-Soft/K-Market-Prices): item tooltips show its K-Market Value, the newest auction price, with how long ago it was updated (green when fresh, red once a day old), and post prices can follow the market, for example 90% market. Type /km prices to see how fresh they are.",
 				"The Auction House, Guild and Looking For Group windows can be dragged with Global Dragging, each keeping its own spot.",
+			} },
+			{ title = "Fixed", items = {
+				"Kill on Sight: the Horde Scum Nearby window is back to its old width and only grows wider when a long name needs the room.",
 			} },
 		},
 	},
