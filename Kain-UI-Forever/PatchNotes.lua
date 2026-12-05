@@ -2,6 +2,17 @@ local addonName, KUI = ...
 
 local PATCH_NOTES = {
 	{
+		version = "1.0.375",
+		sections = {
+			{ title = "New", items = {
+				"Hermes is built in: type /cf to say something the other faction can read (/ycf yells it). Hermes is by Meli, used with thanks. If you have Hermes installed on its own, it keeps doing the job.",
+			} },
+			{ title = "Fixed", items = {
+				"Group Finder: fixed an error in a party during combat, and searches that the game could stop after using the Group Finder. The Tank, Healer and DPS lists and each player's zone look the same as before.",
+			} },
+		},
+	},
+	{
 		version = "1.0.374",
 		sections = {
 			{ title = "Changes", items = {
