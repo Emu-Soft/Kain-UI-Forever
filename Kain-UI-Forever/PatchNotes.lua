@@ -2,6 +2,14 @@ local addonName, KUI = ...
 
 local PATCH_NOTES = {
 	{
+		version = "1.0.376",
+		sections = {
+			{ title = "Fixed", items = {
+				"Group Finder: the Tank, Healer and DPS lists and each player's zone are back (1.0.375 showed the game's plain list).",
+			} },
+		},
+	},
+	{
 		version = "1.0.375",
 		sections = {
 			{ title = "New", items = {
