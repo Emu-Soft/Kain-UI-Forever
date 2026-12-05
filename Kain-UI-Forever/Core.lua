@@ -687,6 +687,10 @@ local function OnRowClick(row, button)
 			end)
 			invite:SetEnabled(type(inviteFunc) == "function")
 		end)
+	elseif IsShiftKeyDown() then
+
+		local ok, _, inviteFunc = pcall(LFGBrowseUtil_GetInviteActionForResult, row.resultID)
+		if ok and type(inviteFunc) == "function" then inviteFunc() end
 	else
 		Select(gf.selected ~= row.resultID and row.resultID or nil)
 	end
@@ -910,7 +914,9 @@ local function AutoSearch()
 	Skip("none")
 	gf.lastSearch = now
 	gf.autoSearches = (gf.autoSearches or 0) + 1
+	gf.autoPending = true
 	C_LFGList.Search(category, 0, 0, nil, false, nil, ids)
+	if gf.UpdateIndicator then gf.UpdateIndicator() end
 end
 gf.AutoSearch = AutoSearch
 
@@ -923,8 +929,12 @@ autoEvents:SetScript("OnEvent", function(self, event, a1, a2)
 	if event == "LFG_LIST_SEARCH_RESULTS_RECEIVED" then
 
 		gf.lastSearch, gf.lastFailed = GetTime(), false
+		gf.lastUpdated, gf.autoPending = GetTime(), false
+		if gf.UpdateIndicator then gf.UpdateIndicator() end
 	elseif event == "LFG_LIST_SEARCH_FAILED" then
 		gf.lastSearch, gf.lastFailed = GetTime(), true
+		gf.autoPending = false
+		if gf.UpdateIndicator then gf.UpdateIndicator() end
 		gf.failReason = Readable(a1) and a1 or nil
 	elseif event == "PLAYER_REGEN_ENABLED" then
 		self:UnregisterEvent("PLAYER_REGEN_ENABLED")
@@ -932,6 +942,7 @@ autoEvents:SetScript("OnEvent", function(self, event, a1, a2)
 	elseif a1 == addonName and Readable(a2) and type(a2) == "string" and a2:find("Search", 1, true) then
 		gf.autoBlocked = event
 		if gf.keys then gf.keys:Hide() end
+		if gf.UpdateAutoLook then gf.UpdateAutoLook() end
 	end
 end)
 
@@ -955,8 +966,96 @@ local function BuildKeyWatcher(browse)
 		end
 		pcall(keys.EnableKeyboard, keys, true)
 		gf.keysArmed = true
+		if gf.UpdateAutoLook then gf.UpdateAutoLook() end
 	end
 	gf.ArmKeys()
+end
+
+local INDICATOR_Y = -84
+
+local function AutoOn()
+	return not gf.autoBlocked and gf.keysArmed and KUI.db and KUI.db.lfgAutoRefresh ~= false
+end
+
+local function BuildAutoLook(browse)
+	local refresh = browse.RefreshButton
+	if refresh then
+		local cover = CreateFrame("Button", nil, browse)
+		cover:SetAllPoints(refresh)
+		cover:SetFrameLevel(refresh:GetFrameLevel() + 10)
+		cover:EnableMouse(true)
+		cover:SetScript("OnEnter", function(self)
+			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+			GameTooltip:SetText("K:UI is auto refreshing this list", 1, 1, 1)
+			GameTooltip:AddLine("It searches again every 15 seconds or so while you play. Type /kui lfgauto off to refresh by hand.", nil, nil, nil, true)
+			GameTooltip:Show()
+		end)
+		cover:SetScript("OnLeave", function() GameTooltip:Hide() end)
+		cover:Hide()
+		gf.refreshCover = cover
+	end
+
+	local status = CreateFrame("Frame", nil, browse)
+	status:SetSize(200, 16)
+	status:SetPoint("CENTER", browse, "TOP", 0, INDICATOR_Y)
+	status:SetFrameLevel(browse:GetFrameLevel() + 20)
+	local icon = status:CreateTexture(nil, "ARTWORK")
+	icon:SetTexture("Interface\\Buttons\\UI-RefreshButton")
+	icon:SetSize(12, 12)
+	local text = status:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+	text:SetPoint("LEFT", icon, "RIGHT", 4, 0)
+	status.icon, status.text = icon, text
+	status:Hide()
+	gf.status = status
+
+	local spin, tick = 0, 0
+	status:SetScript("OnUpdate", function(self, elapsed)
+		if gf.autoPending then
+			spin = (spin - elapsed * 6) % (2 * math.pi)
+			icon:SetRotation(spin)
+		end
+		tick = tick + elapsed
+		if tick >= 1 then
+			tick = 0
+			gf.UpdateIndicator()
+		end
+	end)
+end
+
+function gf.UpdateIndicator()
+	local status = gf.status
+	if not status then return end
+	local text
+	if gf.autoPending then
+		text = "Searching..."
+	elseif gf.lastUpdated then
+		local ago = math.max(0, math.floor(GetTime() - gf.lastUpdated))
+		text = ago < 2 and "Updated just now" or string.format("Updated %ds ago", ago)
+	else
+		text = "Auto refresh on"
+	end
+	if not gf.autoPending then status.icon:SetRotation(0) end
+	status.text:SetText(text)
+
+	local width = 16 + (status.text:GetStringWidth() or 0)
+	status.icon:ClearAllPoints()
+	status.icon:SetPoint("LEFT", status, "CENTER", -width / 2, 0)
+end
+
+function gf.UpdateAutoLook()
+	local browse = _G.LFGBrowseFrame
+	if not browse then return end
+	local on = AutoOn() and true or false
+	local refresh = browse.RefreshButton
+	if refresh then
+		refresh:SetAlpha(on and 0.4 or 1)
+		if refresh.Icon and refresh.Icon.SetDesaturated then refresh.Icon:SetDesaturated(on) end
+	end
+	if gf.refreshCover then gf.refreshCover:SetShown(on) end
+	if gf.status then
+		gf.status:SetShown(on)
+		if on then gf.UpdateIndicator() end
+	end
 end
 
 local function BuildGroupFinderList()
@@ -1038,6 +1137,8 @@ local function BuildGroupFinderList()
 	end)
 
 	BuildKeyWatcher(browse)
+	BuildAutoLook(browse)
+	gf.UpdateAutoLook()
 
 	gf.built = true
 	hooksecurefunc(browse, "UpdateResults", function() KUI:RebuildGroupFinderList() end)
@@ -1067,6 +1168,7 @@ end
 function KUI:SetLFGAutoRefresh(enabled)
 	if not KUI.db then return end
 	KUI.db.lfgAutoRefresh = enabled and true or false
+	if gf.UpdateAutoLook then gf.UpdateAutoLook() end
 end
 
 function KUI:SetLFGZoneShown(enabled)
