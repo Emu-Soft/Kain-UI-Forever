@@ -141,6 +141,15 @@ local function PrivateWords()
 	return words
 end
 
+local function PlayerName()
+	if GetUnitName then
+		local ok, full = pcall(GetUnitName, "player", true)
+		if ok and Plain(full) and type(full) == "string" and full ~= "" then return full end
+	end
+	local ok, name = pcall(UnitName, "player")
+	if ok and Plain(name) and type(name) == "string" and name ~= "" then return name end
+end
+
 local function Scrub(text, words)
 	if type(text) ~= "string" then return "" end
 	for _, w in ipairs(words) do
@@ -193,6 +202,9 @@ function KUI:BuildBugReport(entry, withStack)
 	add("v", Version())
 	add("game", GameBuild())
 	add("lang", GetLocale and select(2, pcall(GetLocale)) or nil)
+
+	local who = PlayerName()
+	if who then lines[#lines + 1] = "who=" .. who:gsub("[\r\n]+", " ") end
 	if entry then
 		add("id", KUI:BugId(entry))
 		add("mod", KUI:BugModule(entry))
@@ -367,7 +379,7 @@ local Prompt = function(entry)
 	local module, id = KUI:BugModule(entry), KUI:BugId(entry)
 	local shown = Shown({
 		pose = "normal",
-		text = string.format("K-UI hit a problem in %s.\n\nSend a report so it can be fixed? It takes a few seconds and includes no personal details.", module),
+		text = string.format("K-UI hit a problem in %s.\n\nSend a report so it can be fixed? It takes a few seconds and includes your character name.", module),
 		buttons = {
 			{ text = "Send report", onClick = function() OpenReport(entry) end },
 			{ text = "Not now", onClick = function()
