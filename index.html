@@ -175,12 +175,12 @@ footer a { color: var(--muted); }
     if (!m || checksum(new TextEncoder().encode(m[1])) !== Number(m[2])) return null;
     var lines = m[1].split("\n");
     if (lines[0] !== "KUIR1") return null;
-    var r = { s: [], encoded: encoded };
+    var r = { s: [], l: [], encoded: encoded };
     for (var i = 1; i < lines.length; i++) {
       var eq = lines[i].indexOf("=");
       if (eq < 1) continue;
       var k = lines[i].slice(0, eq), v = lines[i].slice(eq + 1);
-      if (k === "s") r.s.push(v); else r[k] = v;
+      if (k === "s") r.s.push(v); else if (k === "l") r.l.push(v); else r[k] = v;
     }
     return r;
   }
@@ -218,12 +218,13 @@ footer a { color: var(--muted); }
     if (r.mod) out.push("**Part of K-UI:** " + r.mod + "  ");
     if (r.who) out.push("**Sent by:** " + r.who + "  ");
     out.push("**K-UI version:** " + (r.v || "?") + " · **Game:** " + (r.game || "?") + "  ");
-    if (r.n) out.push("**Happened:** " + r.n + (r.n === "1" ? " time" : " times") + (r.when ? " · " + r.when : ""));
+    if (r.n) out.push("**Happened:** " + r.n + (r.n === "1" ? " time" : " times") + (r.when ? " · " + r.when : "") + (r.last ? " · last " + r.last + " UTC" : ""));
     out.push("", "### What I was doing", doing || "_(not given)_");
     if (r.msg) {
       out.push("", "### Error", "```", r.msg);
       if (r.s.length) out.push("", r.s.join("\n"));
       out.push("```");
+      if (r.l.length) out.push("", plain ? "Locals:" : "<details><summary>Locals</summary>\n", "```", r.l.join("\n"), "```", plain ? "" : "</details>");
     }
     if (r.addons) out.push("", plain ? "Other addons: " + r.addons : "<details><summary>Other addons</summary>\n\n" + r.addons + "\n\n</details>");
     var text = out.join("\n");
@@ -255,7 +256,10 @@ footer a { color: var(--muted); }
     $("privacy").textContent = "Your character name is included and shows on the report. No realm or guild.";
   }
   if (r.msg) $("f-msg").textContent = r.msg; else $("details").classList.add("hidden");
-  if (r.s.length) $("f-stack").textContent = r.s.join("\n"); else $("d-stack").classList.add("hidden");
+  // Reports from Rev 317 on also carry the failing function's locals (l=) and times.
+  var tech = r.s.join("\n");
+  if (r.l.length) tech += (tech ? "\n\n" : "") + "Locals:\n" + r.l.join("\n");
+  if (tech) $("f-stack").textContent = tech; else $("d-stack").classList.add("hidden");
   if (r.addons) {
     $("f-addons").textContent = r.addons.split(", ").join("\n");
     $("s-addons").textContent = "Other addons (" + r.addons.split(", ").length + ")";
