@@ -202,6 +202,14 @@ local function BuildSnapshot()
 				for _, line in ipairs(e.s) do Add("      " .. (Serialize(line, 0, 1) or '"?"') .. ",") end
 				Add("    },")
 			end
+
+			for _, f in ipairs({ { "trace", e.t }, { "locals", e.o } }) do
+				if type(f[2]) == "table" and #f[2] > 0 then
+					Add("    " .. f[1] .. " = {")
+					for _, line in ipairs(f[2]) do Add("      " .. (Serialize(line, 0, 1) or '"?"') .. ",") end
+					Add("    },")
+				end
+			end
 			Add("  },")
 		end
 		Add("}")

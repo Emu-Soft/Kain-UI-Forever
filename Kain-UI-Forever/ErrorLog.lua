@@ -49,6 +49,10 @@ local MAX_AGE_DAYS = 14
 local MAX_MESSAGE = 400
 local MAX_STACK_LINES = 6
 local MAX_TRACE_LINES = 10
+local MAX_LOCAL_LINES = 30
+local MAX_LOCALS_NESTED = 8
+local MAX_LOCAL_LINE = 160
+local MAX_LOCAL_TEXT = 80
 
 local pending = {}
 local loaded = false
@@ -127,7 +131,73 @@ local function CleanLine(line)
 
 	line = line:gsub("%a?:?[^<>:'\"`%[]*[Ii]nterface[/\\][Aa]dd[Oo]ns[/\\]", "")
 	line = line:gsub("\\", "/")
+
+	line = line:gsub("%[([^%[%]]-%.lua)%]:", "%1:")
 	return KUI.CutText(line, 200)
+end
+
+local function CleanLocalLine(line)
+
+	local head, text = line:match('^(%s*[^="]+=")(.*)"$')
+	if head and #text > MAX_LOCAL_TEXT then line = head .. KUI.CutText(text, MAX_LOCAL_TEXT) .. '..."' end
+	line = CleanLine(line)
+	return KUI.CutText(line, MAX_LOCAL_LINE)
+end
+
+local function CleanLocals(raw)
+	if not Plain(raw) or type(raw) ~= "string" or raw == "" then return nil end
+
+	raw = raw:gsub("|K.-|k", "<hidden>"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|[kKT]", "")
+	local out, members, left = {}, 0, 0
+	for line in raw:gmatch("[^\r\n]+") do
+		if #out >= MAX_LOCAL_LINES then out[#out] = "..." break end
+		if line:find("^%s*}%s*$") then
+			if left > 0 then out[#out + 1] = " ... " .. left .. " more" end
+			out[#out + 1] = "}"
+			members, left = 0, 0
+		elseif line:find("^%s") then
+			members = members + 1
+			if members <= MAX_LOCALS_NESTED then out[#out + 1] = CleanLocalLine(line) else left = left + 1 end
+		else
+			members, left = 0, 0
+			out[#out + 1] = CleanLocalLine(line)
+		end
+	end
+	if #out > MAX_LOCAL_LINES then
+		for i = #out, MAX_LOCAL_LINES + 1, -1 do out[i] = nil end
+		out[MAX_LOCAL_LINES] = "..."
+	end
+	return #out > 0 and out or nil
+end
+KUI.ErrorLogCleanLocals = CleanLocals
+
+local function LocalsHere(atError)
+	if not debuglocals then return nil end
+	local level
+	if atError and GetCallstackHeight and GetErrorCallstackHeight then
+		local here, failed = GetCallstackHeight(), GetErrorCallstackHeight()
+		if Plain(here) and Plain(failed) and type(here) == "number" and type(failed) == "number" and failed > 0 then
+			level = here - (failed - 1)
+		end
+	end
+	if not level and debugstack then
+		local stack = debugstack(1, 25, 0)
+		if Plain(stack) and type(stack) == "string" then
+			local lines, lastOurs = {}, nil
+			for line in stack:gmatch("[^\n]+") do
+				lines[#lines + 1] = line
+				if line:find("ErrorLog%.lua") then lastOurs = #lines end
+			end
+			for i = (lastOurs or 0) + 1, lastOurs and #lines or 0 do
+				local l = lines[i]
+				if not (l:find("^%[C%]") or l:find('^%[string "=%[C%]"%]') or l:find("BugGrabber")) then level = i break end
+			end
+		end
+	end
+	if not level or level < 1 then return nil end
+	local raw = debuglocals(level)
+	if not Plain(raw) or type(raw) ~= "string" then return nil end
+	return raw
 end
 
 local TRACE_TAIL = 2
@@ -188,9 +258,10 @@ local function Prune(log)
 	end
 end
 
-local function Note(kind, msg, stackLines, times, trace, blame)
+local function Note(kind, msg, stackLines, times, trace, blame, locals)
 	times = tonumber(times) or 1
 	if type(trace) == "table" and #trace == 0 then trace = nil end
+	if type(locals) == "table" and #locals == 0 then locals = nil end
 	local log = Store()
 	local now = time and time() or 0
 	for _, e in ipairs(log) do
@@ -199,19 +270,20 @@ local function Note(kind, msg, stackLines, times, trace, blame)
 			e.l = now
 			e.v = Version()
 			if trace and not (type(e.t) == "table" and #e.t > 0) then e.t = trace end
+			if locals and not (type(e.o) == "table" and #e.o > 0) then e.o = locals end
 			e.b = e.b or blame
 
 			if KUI.OnErrorNoted then pcall(KUI.OnErrorNoted, KUI, e) end
 			return
 		end
 	end
-	local entry = { k = kind, m = msg, s = stackLines, n = times, f = now, l = now, v = Version(), w = Where(), c = Who(), t = trace, b = blame }
+	local entry = { k = kind, m = msg, s = stackLines, n = times, f = now, l = now, v = Version(), w = Where(), c = Who(), t = trace, b = blame, o = locals }
 	log[#log + 1] = entry
 	if loaded then Prune(log) end
 	if KUI.OnErrorNoted then pcall(KUI.OnErrorNoted, KUI, entry) end
 end
 
-local function Capture(msg, givenStack)
+local function Capture(msg, givenStack, rawLocals)
 	if busy then return end
 	busy = true
 	pcall(function()
@@ -233,7 +305,7 @@ local function Capture(msg, givenStack)
 			return
 		end
 		stats.caught = stats.caught + 1
-		Note("error", ShortMessage(msg), ours, 1, Trace(stack), TaintedBy(msg))
+		Note("error", ShortMessage(msg), ours, 1, Trace(stack), TaintedBy(msg), CleanLocals(rawLocals))
 	end)
 	busy = false
 end
@@ -245,7 +317,13 @@ local function Wrap()
 	if not okG or ourHandlers[current] then return false end
 	local previous = current
 	local handler = function(msg, ...)
-		Capture(msg)
+
+		local rawLocals
+		if not busy then
+			local okL, l = pcall(LocalsHere, true)
+			if okL then rawLocals = l end
+		end
+		Capture(msg, nil, rawLocals)
 		if previous then return previous(msg, ...) end
 	end
 	ourHandlers[handler] = true
@@ -272,7 +350,8 @@ local function FromBugObject(errorObject, times)
 	bugNoted = bugNoted + 1
 	stats.caught = stats.caught + 1
 	busy = true
-	pcall(Note, "error", ShortMessage(msg), OurLines(stack), times, Trace(stack), TaintedBy(msg))
+	local locals = Plain(errorObject.locals) and CleanLocals(errorObject.locals) or nil
+	pcall(Note, "error", ShortMessage(msg), OurLines(stack), times, Trace(stack), TaintedBy(msg), locals)
 	busy = false
 end
 
@@ -358,7 +437,9 @@ events:SetScript("OnEvent", function(_, event, a1, a2)
 				local okS, s = pcall(debugstack, 1, 30, 10)
 				if okS and Plain(s) and type(s) == "string" then trace = Trace(s) end
 			end
-			Note("blocked", label .. what, {}, 1, trace, addonName)
+
+			local okL, rawLocals = pcall(LocalsHere, false)
+			Note("blocked", label .. what, {}, 1, trace, addonName, okL and CleanLocals(rawLocals) or nil)
 		end)
 		busy = false
 	end
@@ -393,7 +474,7 @@ local function FromBugGrabber()
 			if at and at >= since and (e.message:find(FOLDER_PATTERN) or #ours > 0) then
 				list[#list + 1] = { k = "error", m = ShortMessage(e.message), s = ours, n = tonumber(e.counter) or 1,
 					l = at, v = Version(), from = "BugSack", t = Trace(Plain(e.stack) and e.stack or nil),
-					b = TaintedBy(e.message) }
+					b = TaintedBy(e.message), o = Plain(e.locals) and CleanLocals(e.locals) or nil }
 			end
 		end
 	end

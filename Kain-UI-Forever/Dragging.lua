@@ -1,5 +1,15 @@
 local addonName, KUI = ...
 
+local issecret = issecretvalue or function() return false end
+local function Ask(obj, method, ...)
+	local fn = obj and obj[method]
+	if type(fn) ~= "function" then return nil end
+	local ok, v = pcall(fn, obj, ...)
+	if not ok then return nil end
+	if issecret(v) then return nil, true end
+	return v
+end
+
 local DRAG_STRIP_HEIGHT = 30
 
 local DRAG_TARGETS = {
@@ -72,19 +82,19 @@ local function ResolveTargets()
 end
 
 local function IsBlocked(frame)
-	if InCombatLockdown() and frame.IsProtected and frame:IsProtected() then
+	if InCombatLockdown() and Ask(frame, "IsProtected") == true then
 		return true
 	end
-	if frame.IsMaximized and frame:IsMaximized() then
+	if Ask(frame, "IsMaximized") == true then
 		return true
 	end
 	return false
 end
 
 local function ScaleRatio(frame)
-	local ratio = frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
-	if not ratio or ratio <= 0 then ratio = 1 end
-	return ratio
+	local mine, base = Ask(frame, "GetEffectiveScale"), Ask(UIParent, "GetEffectiveScale")
+	if type(mine) ~= "number" or type(base) ~= "number" or mine <= 0 or base <= 0 then return 1 end
+	return mine / base
 end
 
 local function WritePosition(frame, state, pos, ratio)
@@ -116,13 +126,13 @@ end
 
 local function ApplyPosition(frame, state, deferred)
 	if not IsEnabled() or state.moving or state.applying then return end
-	if not frame:IsShown() or IsBlocked(frame) then return end
+	if Ask(frame, "IsShown") ~= true or IsBlocked(frame) then return end
 	local pos = KUI.db.framePositions and KUI.db.framePositions[state.key]
 	if not pos then return end
 
 	local ratio = ScaleRatio(frame)
 
-	local left, top = frame:GetLeft(), frame:GetTop()
+	local left, top = Ask(frame, "GetLeft"), Ask(frame, "GetTop")
 	if left and top and math.abs(left * ratio - pos.x) < 0.5 and math.abs(top * ratio - pos.y) < 0.5 then
 		return
 	end
@@ -136,7 +146,7 @@ end
 
 local function SavePosition(frame, state)
 	if not KUI.db then return end
-	local left, top = frame:GetLeft(), frame:GetTop()
+	local left, top = Ask(frame, "GetLeft"), Ask(frame, "GetTop")
 	if not left or not top then return end
 	local ratio = ScaleRatio(frame)
 	KUI.db.framePositions = KUI.db.framePositions or {}
@@ -144,7 +154,7 @@ local function SavePosition(frame, state)
 end
 
 local function IsProtectedWindow(frame)
-	return frame.IsProtected and frame:IsProtected() and true or false
+	return Ask(frame, "IsProtected") == true
 end
 
 local function SafeSetMovable(frame, movable)
@@ -195,10 +205,15 @@ local function HasOwnMouseBehaviour(f)
 end
 
 local function CoversTitleArea(window, child)
-	local wTop, wLeft, wRight = window:GetTop(), window:GetLeft(), window:GetRight()
-	local cTop, cLeft, cRight = child:GetTop(), child:GetLeft(), child:GetRight()
+
+	if Ask(child, "IsAnchoringSecret") == true then return false end
+	local cTop, topSecret = Ask(child, "GetTop")
+	local cLeft, leftSecret = Ask(child, "GetLeft")
+	local cRight, rightSecret = Ask(child, "GetRight")
+	if topSecret or leftSecret or rightSecret then return false end
+	local wTop, wLeft, wRight = Ask(window, "GetTop"), Ask(window, "GetLeft"), Ask(window, "GetRight")
 	if not (wTop and wLeft and wRight and cTop and cLeft and cRight) then
-		return window:IsShown() and true or false
+		return Ask(window, "IsShown") == true
 	end
 	local overlapsBand = cTop >= wTop - DRAG_STRIP_HEIGHT
 	local wide = (cRight - cLeft) >= (wRight - wLeft) * 0.4
@@ -215,12 +230,14 @@ local function HookDragSurface(frame, state, surface, how)
 end
 
 local function ScanDescendants(window, frame, depth, state, budget)
-	local children = { frame:GetChildren() }
+	local children = { pcall(frame.GetChildren, frame) }
+	if not table.remove(children, 1) then return end
 	for _, child in ipairs(children) do
 		budget.n = budget.n + 1
 		if budget.n > MAX_SCAN_FRAMES then return end
 		if child ~= state.strip then
-			if child:GetObjectType() == "Frame" and child:IsMouseEnabled()
+
+			if Ask(child, "GetObjectType") == "Frame" and Ask(child, "IsMouseEnabled") == true
 				and not HasOwnMouseBehaviour(child) and CoversTitleArea(window, child) then
 				HookDragSurface(window, state, child, "scan")
 			end
@@ -303,8 +320,8 @@ local function SetupFrame(target, frame, name)
 		surfaces = {}, surfaceNames = {}, explicitSurfaces = target.surfaces,
 		forcedSurfacePaths = target.forceSurfaces }
 	states[frame] = state
-	state.origMovable = (frame.IsMovable and frame:IsMovable()) and true or false
-	state.origClamped = (frame.IsClampedToScreen and frame:IsClampedToScreen()) and true or false
+	state.origMovable = Ask(frame, "IsMovable") == true
+	state.origClamped = Ask(frame, "IsClampedToScreen") == true
 
 	local strip = CreateFrame("Frame", nil, frame)
 	strip:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
@@ -317,7 +334,7 @@ local function SetupFrame(target, frame, name)
 	strip:SetScript("OnDragStop", function() StopDrag(frame, state) end)
 	state.strip = strip
 
-	if frame.IsMouseEnabled and frame:IsMouseEnabled() then
+	if Ask(frame, "IsMouseEnabled") == true then
 		frame:RegisterForDrag("LeftButton")
 		frame:HookScript("OnDragStart", function() StartDrag(frame, state) end)
 		frame:HookScript("OnDragStop", function() StopDrag(frame, state) end)

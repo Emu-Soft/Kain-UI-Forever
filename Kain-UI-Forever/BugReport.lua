@@ -192,7 +192,14 @@ local function GameBuild()
 	return tostring(version) .. " (" .. tostring(build) .. ")"
 end
 
-function KUI:BuildBugReport(entry, withStack)
+local function UTC(t)
+	t = tonumber(t)
+	if not t or t <= 0 or not date then return nil end
+	local ok, v = pcall(date, "!%Y-%m-%d %H:%M", t)
+	return ok and v or nil
+end
+
+function KUI:BuildBugReport(entry, withStack, maxLocals)
 	if withStack == nil then withStack = true end
 	local words = PrivateWords()
 	local lines = { FORMAT_TAG }
@@ -224,6 +231,15 @@ function KUI:BuildBugReport(entry, withStack)
 			if trace then add("trace", 1) end
 			for _, line in ipairs(stack) do add("s", line) end
 		end
+
+		add("first", UTC(entry.f))
+		add("last", UTC(entry.l))
+		local locals = type(entry.o) == "table" and entry.o or {}
+		local keep = math.min(#locals, maxLocals or #locals)
+		if withStack then
+			for i = 1, keep do add("l", locals[i]) end
+			if keep < #locals then add("l", "... " .. (#locals - keep) .. " more lines left out") end
+		end
 	end
 	local body = table.concat(lines, "\n") .. "\n"
 	return body .. "sum=" .. KUI.BugChecksum(body) .. "\n"
@@ -249,11 +265,15 @@ function KUI.Base64URL(data)
 end
 
 function KUI:BugReportLink(entry)
-	local link = KUI.REPORT_SITE .. "#r=" .. KUI.Base64URL(KUI:BuildBugReport(entry, true))
-	if #link > LINK_CAP then
-		link = KUI.REPORT_SITE .. "#r=" .. KUI.Base64URL(KUI:BuildBugReport(entry, false))
+	local function link(withStack, maxLocals)
+		return KUI.REPORT_SITE .. "#r=" .. KUI.Base64URL(KUI:BuildBugReport(entry, withStack, maxLocals))
 	end
-	return link
+	local locals = entry and type(entry.o) == "table" and #entry.o or 0
+	for keep = locals, 0, -1 do
+		local l = link(true, keep)
+		if #l <= LINK_CAP then return l end
+	end
+	return link(false)
 end
 
 local box
