@@ -296,21 +296,12 @@ local function BuildBox()
 	if edit.SetMaxBytes then edit:SetMaxBytes(0) end
 	if edit.SetMaxLetters then edit:SetMaxLetters(0) end
 
-	edit:SetScript("OnTextChanged", function(self)
-		if f.link and self:GetText() ~= f.link then
-			self:SetText(f.link)
-			self:HighlightText()
-		end
-	end)
-	edit:SetScript("OnEscapePressed", function() f:Hide() end)
-	edit:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
-	edit:SetScript("OnMouseUp", function(self) self:HighlightText() end)
-
-	edit:SetScript("OnKeyDown", function(_, key)
-		if key == "C" and ((IsControlKeyDown and IsControlKeyDown()) or (IsMetaKeyDown and IsMetaKeyDown())) then
-			if f.onCopied then pcall(f.onCopied) end
-		end
-	end)
+	KUI:LockCopyBox(edit, {
+		text = function() return f.link end,
+		whole = true,
+		onCopied = function() if f.onCopied then f.onCopied() end end,
+		onEscape = function() f:Hide() end,
+	})
 	f.edit = edit
 
 	local close = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")

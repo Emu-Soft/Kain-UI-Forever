@@ -433,8 +433,8 @@ local function ShowBox(titleText, text)
 		edit:SetAutoFocus(false)
 		edit:SetFontObject(ChatFontNormal)
 		edit:SetWidth(500)
-		edit:SetScript("OnEscapePressed", function() f:Hide() end)
-		edit:SetScript("OnTextChanged", function(self, user) if user then self:SetText(f.text or ""); self:HighlightText() end end)
+
+		KUI:LockCopyBox(edit, { text = function() return f.text end, onEscape = function() f:Hide() end })
 		scroll:SetScrollChild(edit)
 		f.edit = edit
 		exportBox = f

@@ -170,6 +170,53 @@ function KUI:SafeRegisterEvent(frame, eventName)
 	return ok
 end
 
+local function CopyModifierDown()
+	return (IsControlKeyDown and IsControlKeyDown()) or (IsMetaKeyDown and IsMetaKeyDown()) or false
+end
+
+function KUI:LockCopyBox(editBox, opts)
+	opts = opts or {}
+	local selecting = false
+	local function Want() return opts.text and opts.text() end
+
+	local function SelectAll(box)
+		if selecting or not Want() then return end
+		selecting = true
+		box:HighlightText()
+		selecting = false
+	end
+	editBox:SetScript("OnTextChanged", function(box)
+		local want = Want()
+		local now = box:GetText()
+		if not want or now == want then return end
+		local cut = (now == "" or now == nil) and CopyModifierDown()
+		box:SetText(want)
+		selecting = true
+		box:HighlightText()
+		selecting = false
+		if cut and opts.onCopied then pcall(opts.onCopied, "cut") end
+	end)
+	editBox:SetScript("OnKeyDown", function(box, key)
+		if not CopyModifierDown() or not Want() then return end
+		if key == "C" or key == "X" then
+
+			if opts.whole then SelectAll(box) end
+			if key == "C" and opts.onCopied then pcall(opts.onCopied, "copy") end
+		end
+	end)
+	if opts.whole then
+		editBox:SetScript("OnCursorChanged", function(box) SelectAll(box) end)
+		editBox:SetScript("OnKeyUp", function(box) SelectAll(box) end)
+		editBox:SetScript("OnMouseUp", function(box) SelectAll(box) end)
+		editBox:SetScript("OnEnterPressed", function(box) box:ClearFocus() end)
+	end
+	editBox:SetScript("OnEditFocusGained", function(box) SelectAll(box) end)
+	editBox:SetScript("OnEscapePressed", function(box)
+		if opts.onEscape then opts.onEscape(box) else box:ClearFocus() end
+	end)
+	return editBox
+end
+
 local TABLE_FIELDS = {
 	"framePositions", "tooltipAnchorPos", "mailIconPos", "emojiButtonOffset", "dielPos", "contrastSavedValues",
 	"weaponSwap", "lootRollScreenBase", "lootRollRawBase", "lootRollOffset", "lootRollTarget", "hiddenMicroButtons",

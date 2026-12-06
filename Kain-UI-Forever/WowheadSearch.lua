@@ -412,7 +412,8 @@ StaticPopupDialogs["KAINUIFOREVER_WOWHEAD"] = {
 
 	EditBoxOnTextChanged = function(editBox)
 		local url = editBox.kuiWowheadURL
-		if url and editBox:GetText() == "" then
+		local cut = (IsControlKeyDown and IsControlKeyDown()) or (IsMetaKeyDown and IsMetaKeyDown())
+		if url and cut and editBox:GetText() == "" then
 			editBox.kuiWowheadURL = nil
 			C_Timer.After(0, function() StaticPopup_Hide("KAINUIFOREVER_WOWHEAD") end)
 			return

@@ -268,7 +268,8 @@ local function EnsureCopyPopup()
 	editBox:SetFontObject("ChatFontNormal")
 	editBox:SetWidth(editScrollFrame:GetWidth() or 430)
 	editBox:SetAutoFocus(false)
-	editBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+
+	KUI:LockCopyBox(editBox, { text = function() return popup.copyText end })
 	editScrollFrame:SetScrollChild(editBox)
 	popup.editBox = editBox
 	popup.editScrollFrame = editScrollFrame
@@ -283,7 +284,8 @@ end
 function KUI:ShowCopyText(titleText, text)
 	local popup = EnsureCopyPopup()
 	popup.title:SetText(titleText or "Copy Text")
-	popup.editBox:SetText(text or "")
+	popup.copyText = text or ""
+	popup.editBox:SetText(popup.copyText)
 	popup:Show()
 	popup.editBox:SetFocus()
 	popup.editBox:HighlightText()
@@ -301,6 +303,7 @@ function KUI:ShowChatCopyPopup(frame)
 		text = "(" .. tostring(err) .. ")"
 	end
 	popup.title:SetText("Copy Chat Text -- " .. GetChatFrameLabel(frame))
+	popup.copyText = text
 	popup.editBox:SetText(text)
 	popup:Show()
 	popup.editBox:SetFocus()
@@ -540,8 +543,12 @@ local function EnsureLinkPopup()
 	editBox:SetPoint("CENTER", 0, 0)
 	editBox:SetFontObject("ChatFontNormal")
 	editBox:SetAutoFocus(false)
-	editBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-	editBox:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+
+	KUI:LockCopyBox(editBox, {
+		text = function() return popup.link end,
+		whole = true,
+		onEscape = function() popup:Hide() end,
+	})
 	popup.editBox = editBox
 
 	linkPopup = popup
@@ -552,7 +559,8 @@ end
 function KUI:ShowLinkPopup(url, titleText)
 	local popup = EnsureLinkPopup()
 	popup.title:SetText(titleText or "Copy Link")
-	popup.editBox:SetText(url or "")
+	popup.link = url or ""
+	popup.editBox:SetText(popup.link)
 	popup:Show()
 	popup.editBox:SetFocus()
 	popup.editBox:HighlightText()

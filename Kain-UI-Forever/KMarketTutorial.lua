@@ -312,9 +312,8 @@ local PAGES = {
 			edge:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", 1, -1)
 			edge:SetFrameLevel(math.max(0, box:GetFrameLevel() - 1))
 			box:SetText(M.PRICES_APP_ADDRESS)
-			box:SetScript("OnTextChanged", function(self, typed) if typed then self:SetText(M.PRICES_APP_ADDRESS); self:HighlightText() end end)
-			box:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
-			box:SetScript("OnMouseUp", function(self) self:SetFocus(); self:HighlightText() end)
+
+			KUI:LockCopyBox(box, { text = function() return M.PRICES_APP_ADDRESS end, whole = true })
 			Label(stage, "click, then Ctrl+C", "body/medium/x-small", "accent"):SetPoint("LEFT", box, "RIGHT", 10, 0)
 			stage.address = box
 		end,
