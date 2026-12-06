@@ -2,7 +2,7 @@ local ADDON_NAME, KUI = ...
 
 local ns = {
 	embedded = true,
-	VERSION = "1.4.0",
+	VERSION = "1.4.3",
 	DB_NAME = "KainUIForeverKoSDB",
 	SOUND_DIR = "Interface\\AddOns\\Kain-UI-Forever\\Media\\KoS\\",
 	FRAME_PREFIX = "KainUIForeverKoS",
@@ -1986,6 +1986,15 @@ ns.Listen("DB_READY", function()
 	end
 end)
 
+local NO_SCORE_IN = { pvp = true, arena = true }
+local function InBattleground()
+	if not IsInInstance then return false end
+	local inside, kind = Call(IsInInstance)
+	if type(kind) == "string" then return NO_SCORE_IN[kind] == true end
+	return inside == true
+end
+ns.InBattleground = InBattleground
+
 local function Record(key, name, realm)
 	local enemies = ns.db.enemies
 	local rec = enemies[key]
@@ -2003,7 +2012,7 @@ ns.Score = Score
 
 local function Win(key, how)
 	local rec = ns.Enemy(key)
-	if not rec then return end
+	if not rec or InBattleground() then return end
 	if lastWin[key] and GetTime() - lastWin[key] < RECOUNT_AFTER then return end
 	lastWin[key] = GetTime()
 	engaged[key], attacker[key] = nil, nil
@@ -2030,7 +2039,7 @@ function ns.RecordEnemy(info, isNewcomer)
 	rec.g = info.guild or rec.g
 
 	local unit = info.unit
-	if not unit then return rec end
+	if not unit or InBattleground() then return rec end
 	local t = GetTime()
 	if Call(UnitIsUnit, unit .. "target", "player") then
 		engaged[key], attacker[key] = t, t
@@ -2088,6 +2097,7 @@ ns.On("CHAT_MSG_COMBAT_HONOR_GAIN", function(msg)
 end)
 
 ns.On("PLAYER_DEAD", function()
+	if InBattleground() then return end
 	local t = GetTime()
 	local bestKey, bestTime
 	for key, at in pairs(attacker) do
