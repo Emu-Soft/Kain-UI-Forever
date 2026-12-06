@@ -26,6 +26,26 @@ local function Say(text)
 	print(PREFIX .. text)
 end
 
+function KUI:InstanceResetChannel()
+	if not IsInGroup then return nil end
+	local home, inst = LE_PARTY_CATEGORY_HOME, LE_PARTY_CATEGORY_INSTANCE
+	if IsInRaid and IsInRaid(home) then return "RAID" end
+	if IsInGroup(home) then return "PARTY" end
+	if inst and IsInGroup(inst) then return "INSTANCE_CHAT" end
+	return nil
+end
+
+local function TellGroup(text)
+	local channel = KUI:InstanceResetChannel()
+	if not channel then return end
+	if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown then
+		local ok, locked = pcall(C_ChatInfo.InChatMessagingLockdown)
+		if ok and locked then return end
+	end
+	local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
+	if send then pcall(send, "[K:UI] " .. text, channel) end
+end
+
 local function OnPress()
 	pressId = pressId + 1
 	local id = pressId
@@ -45,6 +65,7 @@ local function OnSystemMessage(msg)
 			if not said[answer.key] then
 				said[answer.key] = true
 				Say(answer.text)
+				TellGroup(answer.text)
 			end
 			return
 		end
