@@ -390,7 +390,7 @@ local Prompt = function(entry)
 	local module, id = KUI:BugModule(entry), KUI:BugId(entry)
 	local shown = Shown({
 		pose = "normal",
-		text = string.format("K-UI hit a problem in %s.\n\nSend a report so it can be fixed? It takes a few seconds and includes your character name.", module),
+		text = string.format("K-UI hit a problem in %s.\n\nSend a report so it can be fixed?", module),
 		buttons = {
 			{ text = "Send report", onClick = function() OpenReport(entry) end },
 			{ text = "Not now", onClick = function()
