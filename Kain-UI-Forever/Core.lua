@@ -323,6 +323,8 @@ local gf = {
 	fresh = {},
 	keyOf = {},
 	lastSearch = 0,
+	inputs = {},
+	sourceOff = {},
 }
 KUI.GroupFinderList = gf
 
@@ -847,6 +849,12 @@ end
 function KUI:RebuildGroupFinderList()
 	gf.updates = (gf.updates or 0) + 1
 	if not gf.built then return end
+
+	if gf.HoldRedraw and gf.HoldRedraw() then
+		gf.redrawHeld = true
+		return
+	end
+	gf.redrawHeld = false
 	gf.build = (gf.build or 0) + 1
 	gf.stepping = false
 	local list = ReadList()
@@ -919,7 +927,9 @@ function KUI:RebuildGroupFinderList()
 end
 
 local AUTO_GAP = 5
-local AUTO_FAIL_GAP = 60
+local AUTO_FAIL_GAP = 10
+local CALM = 0.6
+local SAFE_SOURCES = { keys = true, world = true, list = true }
 
 local function SearchArgs()
 	local browse = _G.LFGBrowseFrame
@@ -940,14 +950,16 @@ local function Skip(reason)
 	gf.autoSkip = reason
 end
 
-local function AutoSearch()
-	gf.keysSeen = (gf.keysSeen or 0) + 1
-	if gf.autoBlocked then return Skip("stopped") end
-	if not (KUI.db and KUI.db.lfgAutoRefresh ~= false) then return Skip("turned off") end
+local function AutoSearch(source)
+	source = source or "keys"
 	local browse = _G.LFGBrowseFrame
 	if not (browse and browse:IsVisible()) then return Skip("window closed") end
+	gf.inputs[source] = (gf.inputs[source] or 0) + 1
+	gf.keysSeen = (gf.keysSeen or 0) + 1
+	if gf.autoBlocked then return Skip("stopped") end
+	if gf.sourceOff[source] then return Skip(source .. " refused by the game") end
+	if not (KUI.db and KUI.db.lfgAutoRefresh ~= false) then return Skip("turned off") end
 	if InCombatLockdown() then return Skip("in combat") end
-	if gf.container and gf.container:IsVisible() and gf.container:IsMouseOver() then return Skip("pointer over the list") end
 	local searching = browse.searching
 	if not Readable(searching) or searching then return Skip("Blizzard's search running") end
 	local now = GetTime()
@@ -959,10 +971,21 @@ local function AutoSearch()
 		return Skip("no category (" .. type(dropdown) .. ", " .. tostring(type(dropdown) == "table" and Readable(dropdown.selectedCategoryID) and dropdown.selectedCategoryID or "?") .. ")")
 	end
 	Skip("none")
+	local before = gf.lastSearch
 	gf.lastSearch = now
-	gf.autoSearches = (gf.autoSearches or 0) + 1
 	gf.autoPending = true
+
+	gf.trying = source
+	if not SAFE_SOURCES[source] then KUI.expectBlock = "Search" end
 	C_LFGList.Search(category, 0, 0, nil, false, nil, ids)
+	gf.trying, KUI.expectBlock = nil, nil
+	if gf.sourceOff[source] then
+
+		gf.lastSearch, gf.autoPending = before, false
+		return
+	end
+	gf.autoSearches = (gf.autoSearches or 0) + 1
+	gf.lastSource = source
 	if gf.UpdateIndicator then gf.UpdateIndicator() end
 end
 gf.AutoSearch = AutoSearch
@@ -987,6 +1010,11 @@ autoEvents:SetScript("OnEvent", function(self, event, a1, a2)
 		self:UnregisterEvent("PLAYER_REGEN_ENABLED")
 		if gf.ArmKeys then gf.ArmKeys() end
 	elseif a1 == addonName and Readable(a2) and type(a2) == "string" and a2:find("Search", 1, true) then
+		local src = gf.trying
+		if src and not SAFE_SOURCES[src] then
+			gf.sourceOff[src] = event
+			return
+		end
 		gf.autoBlocked = event
 		if gf.keys then gf.keys:Hide() end
 		if gf.UpdateAutoLook then gf.UpdateAutoLook() end
@@ -997,7 +1025,33 @@ local function BuildKeyWatcher(browse)
 	local keys = CreateFrame("Frame", nil, browse)
 
 	keys:SetAllPoints(browse)
-	keys:SetScript("OnKeyDown", function() AutoSearch() end)
+	keys:SetScript("OnKeyDown", function() AutoSearch("keys") end)
+
+	keys:SetScript("OnKeyUp", function() AutoSearch("keys") end)
+	keys:SetScript("OnEvent", function() AutoSearch("clicks") end)
+
+	keys:SetScript("OnShow", function(self)
+		if gf.sourceOff.clicks then return end
+		pcall(self.RegisterEvent, self, "GLOBAL_MOUSE_DOWN")
+		pcall(self.RegisterEvent, self, "GLOBAL_MOUSE_UP")
+	end)
+	keys:SetScript("OnHide", function(self)
+		pcall(self.UnregisterEvent, self, "GLOBAL_MOUSE_DOWN")
+		pcall(self.UnregisterEvent, self, "GLOBAL_MOUSE_UP")
+	end)
+	if keys:IsVisible() then keys:GetScript("OnShow")(keys) end
+	local world = _G.WorldFrame
+	if world and world.HookScript then
+		local function FromWorld()
+			local b = _G.LFGBrowseFrame
+			if b and b:IsVisible() then AutoSearch("world") end
+		end
+		pcall(world.HookScript, world, "OnMouseDown", FromWorld)
+		pcall(world.HookScript, world, "OnMouseUp", FromWorld)
+	end
+	if gf.scrollBox and gf.scrollBox.HookScript then
+		gf.scrollBox:HookScript("OnMouseWheel", function() AutoSearch("list") end)
+	end
 	gf.keys = keys
 	gf.ArmKeys = function()
 		if gf.keysArmed or gf.autoBlocked then return end
@@ -1025,6 +1079,14 @@ local function AutoOn()
 	return not gf.autoBlocked and gf.keysArmed and KUI.db and KUI.db.lfgAutoRefresh ~= false
 end
 
+function gf.HoldRedraw()
+	if not AutoOn() then return false end
+	local c = gf.container
+	if not (c and c:IsVisible() and c:IsMouseOver()) then return false end
+	if IsMouseButtonDown and (IsMouseButtonDown("LeftButton") or IsMouseButtonDown("RightButton")) then return true end
+	return GetTime() - (gf.pointerMoved or 0) < CALM
+end
+
 local function BuildAutoLook(browse)
 
 	local refresh = browse.RefreshButton
@@ -1032,7 +1094,7 @@ local function BuildAutoLook(browse)
 		refresh:HookScript("OnEnter", function()
 			if not AutoOn() then return end
 			GameTooltip:AddLine("K:UI is auto refreshing this list", 1, 0.82, 0)
-			GameTooltip:AddLine("It searches again every 5 seconds or so while you play. You can still click to search now. Type /kui lfgauto off to refresh by hand only.", nil, nil, nil, true)
+			GameTooltip:AddLine("The game only lets the list search when you press a key or click, so it searches again on your next key press, click or scroll once 5 seconds have passed. Standing still with no input, it waits for you. You can still click to search now. Type /kui lfgauto off to refresh by hand only.", nil, nil, nil, true)
 			GameTooltip:Show()
 		end)
 	end
@@ -1051,7 +1113,12 @@ local function BuildAutoLook(browse)
 	gf.status = status
 
 	local spin, tick = 0, 0
+	local px, py
 	status:SetScript("OnUpdate", function(self, elapsed)
+
+		local x, y = GetCursorPosition()
+		if x ~= px or y ~= py then px, py, gf.pointerMoved = x, y, GetTime() end
+		if gf.redrawHeld and not gf.HoldRedraw() then KUI:RebuildGroupFinderList() end
 		if gf.autoPending then
 			spin = (spin - elapsed * 6) % (2 * math.pi)
 			icon:SetRotation(spin)
@@ -1088,6 +1155,7 @@ function gf.UpdateAutoLook()
 	local browse = _G.LFGBrowseFrame
 	if not browse then return end
 	local on = AutoOn() and true or false
+	if not on and gf.redrawHeld then KUI:RebuildGroupFinderList() end
 	local refresh = browse.RefreshButton
 	if refresh then
 		refresh:SetAlpha(on and 0.4 or 1)
@@ -1208,7 +1276,11 @@ function KUI:LFGDebugReport()
 	print("  K-UI rows drawn: " .. rows .. ", in combat: " .. tostring(InCombatLockdown()))
 	print("  auto refresh: " .. ((KUI.db and KUI.db.lfgAutoRefresh == false) and "off" or "on")
 		.. ", key watcher ready: " .. tostring(gf.keysArmed or false)
-		.. ", keys seen: " .. tostring(gf.keysSeen or 0)
+		.. ", inputs seen: " .. tostring(gf.keysSeen or 0)
+		.. " (keys " .. (gf.inputs.keys or 0) .. ", world " .. (gf.inputs.world or 0)
+		.. ", list " .. (gf.inputs.list or 0) .. ", clicks " .. (gf.inputs.clicks or 0)
+		.. (gf.sourceOff.clicks and ", clicks refused" or "") .. ")"
+		.. ", last search from: " .. tostring(gf.lastSource or "none")
 		.. ", searches sent: " .. tostring(gf.autoSearches or 0)
 		.. ", last skip: " .. tostring(gf.autoSkip or "none")
 		.. ", stopped: " .. tostring(gf.autoBlocked or "no")

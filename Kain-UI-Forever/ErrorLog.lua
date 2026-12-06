@@ -426,6 +426,9 @@ events:SetScript("OnEvent", function(_, event, a1, a2)
 		wrappedAtLogin = Wrap()
 		StartBugGrabberPoll()
 	elseif (event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN") and a1 == addonName then
+
+		if event == "ADDON_ACTION_BLOCKED" and KUI and KUI.expectBlock and Plain(a2) and type(a2) == "string"
+			and a2:find(KUI.expectBlock, 1, true) then return end
 		busy = true
 		pcall(function()
 			stats.blocked = stats.blocked + 1
