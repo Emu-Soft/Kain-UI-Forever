@@ -2,6 +2,22 @@ local addonName, KUI = ...
 
 local PATCH_NOTES = {
 	{
+		version = "1.0.380",
+		sections = {
+			{ title = "New", items = {
+				"Copy boxes (the problem report link, chat links, Wowhead links and others) can't be changed by accident: typing, pasting or Ctrl+X puts the text back, and links always copy whole.",
+				"Reset all instances: in a group, the result (reset, or players still inside) now goes to party or raid chat too, so everyone knows.",
+			} },
+			{ title = "Changes", items = {
+				"Group Finder auto refresh keeps up better: letting go of a key, clicking, turning the camera and scrolling the list now count, and new groups still come in with your pointer on the list.",
+				"The prompt that offers to send a problem report is shorter.",
+			} },
+			{ title = "Fixed", items = {
+				"Opening the Guild window with window dragging turned on no longer shows an error.",
+			} },
+		},
+	},
+	{
 		version = "1.0.379",
 		sections = {
 			{ title = "New", items = {
