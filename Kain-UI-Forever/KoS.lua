@@ -2,7 +2,7 @@ local ADDON_NAME, KUI = ...
 
 local ns = {
 	embedded = true,
-	VERSION = "1.4.3",
+	VERSION = "1.4.4",
 	DB_NAME = "KainUIForeverKoSDB",
 	SOUND_DIR = "Interface\\AddOns\\Kain-UI-Forever\\Media\\KoS\\",
 	FRAME_PREFIX = "KainUIForeverKoS",
@@ -1295,6 +1295,7 @@ local SOUNDS = {
 function ns.PlaySound(which)
 	local file = SOUNDS[which]
 	if not file or not PlaySoundFile then return end
+	if ns.InBattleground and ns.InBattleground() then return end
 	pcall(PlaySoundFile, ns.SOUND_DIR .. file, "Master")
 end
 
