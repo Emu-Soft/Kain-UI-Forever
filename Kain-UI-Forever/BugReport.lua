@@ -150,12 +150,21 @@ local function PlayerName()
 	if ok and Plain(name) and type(name) == "string" and name ~= "" then return name end
 end
 
+local function Escaped(word)
+	return (word:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0"))
+end
+
+local OWN_NAMES = { addonName, (addonName:gsub("%-", "")) }
+
 local function Scrub(text, words)
 	if type(text) ~= "string" then return "" end
-	for _, w in ipairs(words) do
-		local pattern = w[1]:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0")
-		text = text:gsub(pattern, w[2])
+	for i, own in ipairs(OWN_NAMES) do
+		text = text:gsub(Escaped(own), "\001" .. i .. "\002")
 	end
+	for _, w in ipairs(words) do
+		text = text:gsub(Escaped(w[1]), w[2])
+	end
+	text = text:gsub("\001(%d)\002", function(i) return OWN_NAMES[tonumber(i)] end)
 
 	return (text:gsub("[\r\n]+", " "))
 end
