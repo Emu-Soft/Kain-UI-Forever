@@ -2688,8 +2688,22 @@ nearby:SetClampedToScreen(true)
 nearby:SetMovable(true)
 nearby:EnableMouse(true)
 nearby:RegisterForDrag("LeftButton")
-nearby:SetScript("OnDragStart", function(self) if not InCombatLockdown() then self:StartMoving() end end)
-nearby:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() SavePos(self, "nearby", true) end)
+
+local function StopNearbyDrag(self)
+	if not self.moving then return end
+	if InCombatLockdown() then self.dropPending = true return end
+	self.moving, self.dropPending = nil, nil
+	self:StopMovingOrSizing()
+	SavePos(self, "nearby", true)
+end
+nearby:SetScript("OnDragStart", function(self)
+	if InCombatLockdown() then return end
+	self.moving = true
+	self:StartMoving()
+end)
+nearby:SetScript("OnDragStop", StopNearbyDrag)
+ns.On("PLAYER_REGEN_DISABLED", function() StopNearbyDrag(nearby) end)
+ns.On("PLAYER_REGEN_ENABLED", function() if nearby.dropPending then StopNearbyDrag(nearby) end end)
 Backdrop(nearby, 0.75)
 nearby:Hide()
 
