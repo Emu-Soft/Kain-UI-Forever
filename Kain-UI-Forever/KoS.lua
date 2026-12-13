@@ -1792,73 +1792,6 @@ elseif GameTooltip and GameTooltip.HookScript then
 	GameTooltip:HookScript("OnTooltipSetUnit", ns.Guarded("tooltip", OnUnitTooltip))
 end
 
-local MENUS = {
-	"MENU_UNIT_PLAYER", "MENU_UNIT_ENEMY_PLAYER", "MENU_UNIT_TARGET", "MENU_UNIT_FOCUS",
-	"MENU_UNIT_FRIEND", "MENU_UNIT_PARTY", "MENU_UNIT_RAID_PLAYER", "MENU_UNIT_CHAT_ROSTER",
-	"MENU_UNIT_COMMUNITIES_GUILD_MEMBER",
-}
-
-local function MenuTarget(contextData)
-	if type(contextData) ~= "table" then return nil end
-	local unit = PlainText(contextData.unit)
-	if unit then
-		if Call(UnitIsUnit, unit, "player") then return nil end
-		local info = ns.ReadUnit(unit)
-		if info then return info end
-	end
-	local n, realm = ns.SplitName(PlainText(contextData.name))
-	if not n then return nil end
-	local server = PlainText(contextData.server)
-	if server then realm = server:gsub("[%s%-]", "") end
-	if ns.IsMe(n, realm) then return nil end
-	return { name = n, realm = realm }
-end
-
-local function AddMenuButton(_, rootDescription, contextData)
-	if not rootDescription or not ns.active then return end
-	local info = MenuTarget(contextData)
-	if not info then return end
-	local key = ns.Key(info.name, info.realm)
-	local killButtons = ns.Get(key) or not ns.IsAlly(info)
-	local blackButton = ns.CanBlacklist(info)
-	if not killButtons and not blackButton then return end
-	rootDescription:CreateDivider()
-	if blackButton then
-		if ns.GetBlack(key) then
-			rootDescription:CreateButton("|cffff9900Remove from the guild Blacklist|r", function() ns.AskBlackRemove(key) end)
-		else
-			rootDescription:CreateButton("|cffff9900Add to the guild Blacklist|r", function() ns.AskBlackReason(info) end)
-		end
-	end
-	if not killButtons then return end
-	if ns.Get(key) then
-		rootDescription:CreateButton("|cffe03c3cRemove from BH&G Kill List|r", function()
-			ns.RemoveWithMessage(key)
-		end)
-	elseif not ns.IsAlly(info) then
-		rootDescription:CreateButton("|cffe03c3cAdd to BH&G Kill List|r", function()
-			ns.AskReason(info)
-		end)
-	end
-	if info.guild and not ns.IsAlly(info) then
-		if ns.GetGuild(info.guild) then
-			rootDescription:CreateButton("|cffe03c3cRemove guild <" .. info.guild .. "> from BH&G Kill List|r", function()
-				ns.AskRemoveGuild(info.guild)
-			end)
-		else
-			rootDescription:CreateButton("|cffe03c3cAdd the whole guild <" .. info.guild .. "> to BH&G Kill List|r", function()
-				ns.AskGuildReason(info.guild)
-			end)
-		end
-	end
-end
-
-if Menu and Menu.ModifyMenu then
-	for _, tag in ipairs(MENUS) do
-		pcall(Menu.ModifyMenu, tag, ns.Guarded("menu", AddMenuButton))
-	end
-end
-
 function ns.AddWithMessage(info, reason)
 	if ns.RefuseAlly(info) then return end
 	local e, isNew = ns.Add(info, reason)
@@ -2170,11 +2103,6 @@ local function WhyNot(info)
 	end
 	if ns.IsGuildmate(key) then return name .. " is in our guild, so they can't go on the Blacklist." end
 	return nil
-end
-
-function ns.CanBlacklist(info)
-	if type(info) ~= "table" or type(info.name) ~= "string" then return false end
-	return ns.GetBlack(ns.Key(info.name, info.realm)) ~= nil or WhyNot(info) == nil
 end
 
 function ns.RefuseBlack(info)
@@ -3300,8 +3228,8 @@ RefreshList = function()
 	end
 	if total == 0 then
 		emptyText:SetText(mode == "seen" and "No enemy players seen yet. Everyone you come across is kept here, with your wins and losses against them."
-			or mode == "black" and "Nobody on the guild Blacklist yet.\nIt's for players on our side to keep out of groups. Right-click a player or their name in chat, or target them and click Add target. When someone leaves your dungeon group you're asked too."
-			or "Nobody on the list yet.\nTarget an enemy and click Add target, or right-click a player's name.\nAdd guild puts a whole guild on the list.")
+			or mode == "black" and "Nobody on the guild Blacklist yet.\nIt's for players on our side to keep out of groups. Target them and click Add target, or type /kos black Name. When someone leaves your dungeon group you're asked too."
+			or "Nobody on the list yet.\nTarget an enemy and click Add target, or type /kos add Name.\nAdd guild puts a whole guild on the list.")
 	elseif #filtered == 0 then
 		emptyText:SetText("No one matches \"" .. q .. "\".")
 	else
@@ -3530,12 +3458,11 @@ local function Status()
 	say("seen " .. seenCount .. " enemy players, record " .. ns.Score({ w = w, l = l }) .. ".")
 	local plates = ns.EnemyPlatesOn()
 	local range = ns.PlateRange()
-	say(string.format("detection: nameplates %s (enemy nameplates %s, range %s), tooltips %s, menus %s, combat log %s",
+	say(string.format("detection: nameplates %s (enemy nameplates %s, range %s), tooltips %s, combat log %s",
 		(C_NamePlate and C_NamePlate.GetNamePlates) and "yes" or "no",
 		plates == true and "on" or (plates == false and "OFF: /kos plates" or "?"),
 		range and (range .. " yards") or "?",
 		(TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall) and "yes" or "old style",
-		(Menu and Menu.ModifyMenu) and "yes" or "no",
 		CombatLogGetCurrentEventInfo and "yes" or "no (restricted on Forever)"))
 	say("nearby window: " .. (not ns.Setting("nearby") and "off" or ((ns.Setting("hideInDungeons") and ns.InDungeon()) and "hidden in this dungeon" or "on")) .. ".")
 	local any = false

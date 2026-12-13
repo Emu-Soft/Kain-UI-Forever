@@ -1271,36 +1271,6 @@ StaticPopupDialogs["KAINUIFOREVER_RECENT_ALLY_NOTE"] = {
 	EditBoxOnEscapePressed = function(editBox) editBox:GetParent():Hide() end,
 }
 
-local allyMenuStats = { added = 0, skippedBlizzard = 0 }
-
-local function AddAllyNoteButton(_owner, rootDescription, contextData)
-	local guid, name = AllyIdentity(contextData and contextData.recentAllyData)
-	if not guid or not rootDescription then return end
-
-	if C_RecentAllies and C_RecentAllies.CanSetRecentAllyNote then
-		local ok, can = pcall(C_RecentAllies.CanSetRecentAllyNote, guid)
-		if ok and can == true then
-			allyMenuStats.skippedBlizzard = allyMenuStats.skippedBlizzard + 1
-			return
-		end
-	end
-	allyMenuStats.added = allyMenuStats.added + 1
-	rootDescription:CreateDivider()
-	local label = RECENT_ALLIES_MENU_BUTTON_LABEL_SET_NOTE or SET_NOTE or "Set Note"
-	local button = rootDescription:CreateButton(label, function()
-		StaticPopup_Show("KAINUIFOREVER_RECENT_ALLY_NOTE", name or "", nil, { guid = guid, name = name })
-	end)
-
-	if button and button.AddInitializer and contextData.menuElementPreInitializer then
-		button:AddInitializer(contextData.menuElementPreInitializer)
-	end
-end
-
-if Menu and Menu.ModifyMenu then
-	Menu.ModifyMenu("MENU_UNIT_RECENT_ALLY", AddAllyNoteButton)
-	Menu.ModifyMenu("MENU_UNIT_RECENT_ALLY_OFFLINE", AddAllyNoteButton)
-end
-
 local function AddAllyNoteToTooltip(self, tooltip)
 	local data = self and self.elementData
 	local guid = AllyIdentity(data)
@@ -1339,10 +1309,8 @@ function KUI:AllyNoteScanReport()
 	local n = 0
 	for _ in pairs(AllyNotes()) do n = n + 1 end
 	print("|cff33ff99Kain-UI Forever|r Recent Allies notes: " .. n .. " saved (account-wide)"
-		.. " | menu " .. ((Menu and Menu.ModifyMenu) and "hooked" or "NOT hooked (Menu.ModifyMenu missing)")
 		.. " | tooltips: card " .. (allyTooltipHooked.RecentAlliesSocialCardMixin and "hooked" or "not hooked")
 		.. ", list " .. (allyTooltipHooked.RecentAlliesEntryMixin and "hooked" or "not hooked"))
-	print(string.format("  this session: \"Set Note\" added to %d menu(s), left to Blizzard in %d (server notes allowed)", allyMenuStats.added, allyMenuStats.skippedBlizzard))
 	for guid, entry in pairs(AllyNotes()) do
 		if type(entry) == "table" then print(string.format("  %s: %s", tostring(entry.name or guid), tostring(entry.note))) end
 	end
