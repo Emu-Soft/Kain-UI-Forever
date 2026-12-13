@@ -58,7 +58,7 @@ local pending = {}
 local loaded = false
 local busy = false
 local lastMsg, lastAt
-local stats = { caught = 0, ignored = 0, blocked = 0 }
+local stats = { caught = 0, ignored = 0, blocked = 0, quiet = 0 }
 
 local function Plain(v) return v ~= nil and not (issecretvalue and issecretvalue(v)) end
 
@@ -243,11 +243,32 @@ local function ShortMessage(msg)
 	return msg
 end
 
+local QUIET_ERRORS = {
+	"ChatFrameEditBox%.lua:%d+: attempt to perform arithmetic on a secret number value",
+}
+local function IsQuiet(msg)
+	if not (Plain(msg) and type(msg) == "string") then return false end
+	if not msg:find("tainted by '" .. addonName .. "'", 1, true) then return false end
+	for _, pattern in ipairs(QUIET_ERRORS) do
+		if msg:find(pattern) then return true end
+	end
+	return false
+end
+KUI.IsQuietError = IsQuiet
+
+local function IsQuietEntry(e)
+	if type(e) ~= "table" or type(e.m) ~= "string" or e.b ~= addonName then return false end
+	for _, pattern in ipairs(QUIET_ERRORS) do
+		if e.m:find(pattern) then return true end
+	end
+	return false
+end
+
 local function Prune(log)
 	local now = time and time() or 0
 	for i = #log, 1, -1 do
 		local e = log[i]
-		if type(e) ~= "table" or (now - (e.l or 0)) > MAX_AGE_DAYS * 86400 then table.remove(log, i) end
+		if type(e) ~= "table" or (now - (e.l or 0)) > MAX_AGE_DAYS * 86400 or IsQuietEntry(e) then table.remove(log, i) end
 	end
 	while #log > MAX_ENTRIES do
 		local oldest, oldestAt = 1, math.huge
@@ -318,6 +339,7 @@ local function Wrap()
 	local previous = current
 	local handler = function(msg, ...)
 
+		if IsQuiet(msg) then stats.quiet = stats.quiet + 1 return end
 		local rawLocals
 		if not busy then
 			local okL, l = pcall(LocalsHere, true)
@@ -342,6 +364,7 @@ local function FromBugObject(errorObject, times)
 	local msg = errorObject.message
 	if not (Plain(msg) and type(msg) == "string") then return end
 	if msg:find("^%[ADDON_ACTION_") then return end
+	if IsQuiet(msg) then stats.quiet = stats.quiet + 1 return end
 	local stack = (Plain(errorObject.stack) and type(errorObject.stack) == "string") and errorObject.stack or ""
 	if not msg:find(FOLDER_PATTERN) and #OurLines(stack) == 0 then
 		stats.ignored = stats.ignored + 1
@@ -474,7 +497,7 @@ local function FromBugGrabber()
 		if type(e) == "table" and Plain(e.message) and type(e.message) == "string" then
 			local at = BugTime(e.time)
 			local ours = OurLines(Plain(e.stack) and e.stack or nil)
-			if at and at >= since and (e.message:find(FOLDER_PATTERN) or #ours > 0) then
+			if at and at >= since and (e.message:find(FOLDER_PATTERN) or #ours > 0) and not IsQuiet(e.message) then
 				list[#list + 1] = { k = "error", m = ShortMessage(e.message), s = ours, n = tonumber(e.counter) or 1,
 					l = at, v = Version(), from = "BugSack", t = Trace(Plain(e.stack) and e.stack or nil),
 					b = TaintedBy(e.message), o = Plain(e.locals) and CleanLocals(e.locals) or nil }
@@ -505,8 +528,8 @@ end
 
 function KUI:ErrorLogScanReport()
 	local okG, current = pcall(geterrorhandler)
-	print(string.format("|cff33ff99Kain-UI Forever|r error log: %d kept, this session %d caught, %d other addons' ignored, %d blocked actions",
-		#Store(), stats.caught, stats.ignored, stats.blocked))
+	print(string.format("|cff33ff99Kain-UI Forever|r error log: %d kept, this session %d caught, %d other addons' ignored, %d blocked actions, %d kept quiet",
+		#Store(), stats.caught, stats.ignored, stats.blocked, stats.quiet))
 	print("  handler: " .. ((okG and ourHandlers[current]) and "ours is on top" or "another addon's is on top (ours may be underneath)")
 		.. "; wrapped at load " .. tostring(wrappedAtLoad) .. ", at login " .. tostring(wrappedAtLogin)
 		.. "; BugGrabber " .. (type(_G.BugGrabber) == "table" and "installed" or "not installed"))
