@@ -887,112 +887,7 @@ function KUI:EnsureChatCopyButton()
 end
 KUI:EnsureChatCopyButton()
 
-local sentMessageHistory = {}
-local MAX_CHAT_HISTORY = 50
-
-local function RecordSentMessage(text)
-	if type(text) ~= "string" or text == "" then return end
-
-	if sentMessageHistory[#sentMessageHistory] == text then return end
-	table.insert(sentMessageHistory, text)
-	while #sentMessageHistory > MAX_CHAT_HISTORY do
-		table.remove(sentMessageHistory, 1)
-	end
-end
-
-local function IsPlayerSender(sender)
-
-	if issecretvalue and issecretvalue(sender) then return false end
-	if type(sender) ~= "string" then return false end
-	local playerName = UnitName("player")
-	if sender == playerName then return true end
-	local base = sender:match("^([^%-]+)")
-	return base == playerName
-end
-
-local SENDER_CHECKED_EVENTS = {
-	"CHAT_MSG_SAY", "CHAT_MSG_YELL",
-	"CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER",
-	"CHAT_MSG_RAID", "CHAT_MSG_RAID_LEADER", "CHAT_MSG_RAID_WARNING",
-	"CHAT_MSG_GUILD", "CHAT_MSG_OFFICER",
-	"CHAT_MSG_CHANNEL",
-	"CHAT_MSG_INSTANCE_CHAT", "CHAT_MSG_INSTANCE_CHAT_LEADER",
-	"CHAT_MSG_BATTLEGROUND", "CHAT_MSG_BATTLEGROUND_LEADER",
-}
-
-local SELF_ONLY_EVENTS = {
-	"CHAT_MSG_WHISPER_INFORM",
-	"CHAT_MSG_BN_WHISPER_INFORM",
-}
-
-local SELF_ONLY_LOOKUP = {}
-for _, event in ipairs(SELF_ONLY_EVENTS) do
-	SELF_ONLY_LOOKUP[event] = true
-end
-
-local CHAT_ECHO_CAPTURE = false
-if CHAT_ECHO_CAPTURE then
-	local chatHistoryCaptureFrame = CreateFrame("Frame")
-	for _, event in ipairs(SENDER_CHECKED_EVENTS) do
-		KUI:SafeRegisterEvent(chatHistoryCaptureFrame, event)
-	end
-	for _, event in ipairs(SELF_ONLY_EVENTS) do
-		KUI:SafeRegisterEvent(chatHistoryCaptureFrame, event)
-	end
-	chatHistoryCaptureFrame:SetScript("OnEvent", function(self, event, text, sender)
-		if issecretvalue and issecretvalue(text) then return end
-		if SELF_ONLY_LOOKUP[event] or IsPlayerSender(sender) then
-			RecordSentMessage(text)
-		end
-	end)
-end
-
-local historyCursor = setmetatable({}, { __mode = "k" })
-local draftText = setmetatable({}, { __mode = "k" })
-
-local function ChatHistory_OnKeyDown(editBox, key)
-
-	if key == "ENTER" or key == "NUMPADENTER" then
-		local text = editBox:GetText()
-		if type(text) == "string" and not (issecretvalue and issecretvalue(text))
-			and text:match("%S") then
-			RecordSentMessage(text)
-		end
-		return
-	end
-	if key ~= "UP" and key ~= "DOWN" then return end
-
-	if KUI:IsChatLockedDown() then return end
-
-	local enhanced = not KUI.db or KUI.db.chatEnhanced ~= false
-	if not enhanced then return end
-	if #sentMessageHistory == 0 then return end
-
-	local cursor = historyCursor[editBox]
-	if key == "UP" then
-		if cursor == nil then
-
-			draftText[editBox] = editBox:GetText()
-			cursor = #sentMessageHistory + 1
-		end
-		cursor = math.max(1, cursor - 1)
-		historyCursor[editBox] = cursor
-		editBox:SetText(sentMessageHistory[cursor])
-	else
-		if cursor == nil then return end
-		cursor = cursor + 1
-		if cursor > #sentMessageHistory then
-
-			historyCursor[editBox] = nil
-			editBox:SetText(draftText[editBox] or "")
-			draftText[editBox] = nil
-		else
-			historyCursor[editBox] = cursor
-			editBox:SetText(sentMessageHistory[cursor])
-		end
-	end
-	editBox:SetCursorPosition(#editBox:GetText())
-end
+local editBoxStatusByFrame = {}
 
 local function GetChatEditBox(frame)
 	local name = frame.GetName and frame:GetName()
@@ -1001,58 +896,36 @@ local function GetChatEditBox(frame)
 	return frame.editBox
 end
 
-local editBoxStatusByFrame = {}
-
-local function InstallHistoryRecallOnFrame(frame)
+local function ApplyHistoryKeysOnFrame(frame)
 	local frameName = frame.GetName and frame:GetName()
 	local editBox = GetChatEditBox(frame)
-	if not editBox then
-		if frameName then editBoxStatusByFrame[frameName] = false end
-		return
-	end
-	if frameName then editBoxStatusByFrame[frameName] = true end
-	if editBox.kainUIHistoryHooked then return end
-	editBox.kainUIHistoryHooked = true
-
-	if editBox.SetAltArrowKeyMode then
+	if frameName then editBoxStatusByFrame[frameName] = editBox and true or false end
+	if editBox and editBox.SetAltArrowKeyMode then
 		editBox:SetAltArrowKeyMode(false)
 	end
-
-	editBox:HookScript("OnKeyDown", ChatHistory_OnKeyDown)
-
-	editBox:HookScript("OnEnterPressed", function(self)
-		historyCursor[self] = nil
-		draftText[self] = nil
-	end)
-	editBox:HookScript("OnEscapePressed", function(self)
-		historyCursor[self] = nil
-		draftText[self] = nil
-	end)
 end
 
 function KUI:EnsureChatHistoryRecall()
 	for _, frame in ipairs(GetAllChatFrames()) do
-		InstallHistoryRecallOnFrame(frame)
+		ApplyHistoryKeysOnFrame(frame)
 	end
 end
 KUI:EnsureChatHistoryRecall()
 
 function KUI:ChatHistoryRecallScanReport()
-	print("|cff33ff99Kain-UI Forever|r chat history recall scan:")
-	print("  messages captured this session: " .. #sentMessageHistory)
-	if #sentMessageHistory == 0 then
-		print("  none yet -- say something in any channel, then run this again.")
-	else
-		local shown = math.min(3, #sentMessageHistory)
-		for i = #sentMessageHistory, #sentMessageHistory - shown + 1, -1 do
-			print(string.format("  [%d] %s", i, sentMessageHistory[i]))
+	print("|cff33ff99Kain-UI Forever|r chat history recall scan (the chat box's own history):")
+	local found, missing = {}, {}
+	for frameName, ok in pairs(editBoxStatusByFrame) do
+		if ok then
+			local box = GetChatEditBox(_G[frameName] or {})
+			local alt = box and box.GetAltArrowKeyMode and box:GetAltArrowKeyMode()
+			table.insert(found, frameName .. (alt and " (Alt+arrows)" or " (arrows)"))
+		else
+			table.insert(missing, frameName)
 		end
 	end
-	local hooked, missing = {}, {}
-	for frameName, found in pairs(editBoxStatusByFrame) do
-		table.insert(found and hooked or missing, frameName)
-	end
-	print("  edit boxes hooked: " .. table.concat(hooked, ", "))
+	table.sort(found)
+	print("  edit boxes: " .. (#found > 0 and table.concat(found, ", ") or "none"))
 	if #missing > 0 then
 		print("  no edit box found for: " .. table.concat(missing, ", "))
 	end
