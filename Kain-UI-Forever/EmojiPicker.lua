@@ -369,7 +369,10 @@ local function BuildPicker()
 	end)
 
 	local function HandleCatcherClick(self, button)
-		self:SetPropagateMouseClicks(button == "RightButton")
+
+		if not InCombatLockdown() then
+			self:SetPropagateMouseClicks(button == "RightButton")
+		end
 		if button == "LeftButton" then picker:Hide() end
 	end
 	local function BuildStrip()
@@ -387,6 +390,33 @@ local function BuildPicker()
 	}
 end
 
+local function ShowCatcherStrips()
+	local strips = picker and picker.catcherStrips
+	if not strips then return end
+	if not picker:IsShown() or InCombatLockdown() then
+		for _, strip in pairs(strips) do strip:Hide() end
+		return
+	end
+	PositionCatcherStrips(strips)
+	for _, strip in pairs(strips) do
+		strip:SetPropagateMouseClicks(true)
+		strip:Show()
+	end
+end
+
+local combatWatcher = CreateFrame("Frame")
+KUI:SafeRegisterEvent(combatWatcher, "PLAYER_REGEN_DISABLED")
+KUI:SafeRegisterEvent(combatWatcher, "PLAYER_REGEN_ENABLED")
+combatWatcher:SetScript("OnEvent", function(_, event)
+	if not (picker and picker.catcherStrips) then return end
+	if event == "PLAYER_REGEN_DISABLED" then
+
+		for _, strip in pairs(picker.catcherStrips) do strip:Hide() end
+	else
+		ShowCatcherStrips()
+	end
+end)
+
 local function TogglePicker(holder, chatFrame)
 	if not picker then BuildPicker() end
 	if picker:IsShown() and targetChatFrame == chatFrame then
@@ -397,14 +427,7 @@ local function TogglePicker(holder, chatFrame)
 	picker:ClearAllPoints()
 	picker:SetPoint("BOTTOMRIGHT", holder, "TOPRIGHT", 6, 8)
 	picker:Show()
-	if picker.catcherStrips then
-		PositionCatcherStrips(picker.catcherStrips)
-		for _, strip in pairs(picker.catcherStrips) do
-
-			strip:SetPropagateMouseClicks(true)
-			strip:Show()
-		end
-	end
+	ShowCatcherStrips()
 	picker.search:SetText("")
 	ApplySearch()
 	picker.search:SetFocus()
