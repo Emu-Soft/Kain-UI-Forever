@@ -279,7 +279,7 @@ local function Prune(log)
 	end
 end
 
-local function Note(kind, msg, stackLines, times, trace, blame, locals)
+local function Note(kind, msg, stackLines, times, trace, blame, locals, freshLocals)
 	times = tonumber(times) or 1
 	if type(trace) == "table" and #trace == 0 then trace = nil end
 	if type(locals) == "table" and #locals == 0 then locals = nil end
@@ -291,7 +291,7 @@ local function Note(kind, msg, stackLines, times, trace, blame, locals)
 			e.l = now
 			e.v = Version()
 			if trace and not (type(e.t) == "table" and #e.t > 0) then e.t = trace end
-			if locals and not (type(e.o) == "table" and #e.o > 0) then e.o = locals end
+			if locals and (freshLocals or not (type(e.o) == "table" and #e.o > 0)) then e.o = locals end
 			e.b = e.b or blame
 
 			if KUI.OnErrorNoted then pcall(KUI.OnErrorNoted, KUI, e) end
@@ -424,6 +424,72 @@ local function StartBugGrabberPoll()
 	C_Timer.NewTicker(POLL_SECONDS, function() pcall(PollBugGrabber) end)
 end
 
+local GUILD_CONTROL_CALLS = { UpdateGuildLobby = true, UpdateDiscordServers = true,
+	IsUserOAuthed = true, GetGuildLinkStatus = true }
+local GUILD_CONTROL_GLOBALS = { "GuildControlUI_OnEvent", "GuildControlUI_OnShow", "GuildControlUI_Setup",
+	"GuildControlUI_SetupSelected", "GuildControlUI_Discord_Update", "ResetDiscordSettings",
+	"StaticPopup_Hide", "IsGuildLeader", "GuildControlUI", "C_Discord", "ipairs_reverse" }
+local GUILD_CONTROL_FIELDS = { "selectedTab", "rankUpdate", "currFrame", "discordFrame", "numSkipUpdates" }
+local guildControlLoad = {}
+
+local function Taint(tbl, key)
+	if not issecurevariable then return nil end
+	local ok, secure, by
+	if tbl then ok, secure, by = pcall(issecurevariable, tbl, key)
+	else ok, secure, by = pcall(issecurevariable, key) end
+	if not ok or secure then return nil end
+	return Plain(by) and tostring(by) or "?"
+end
+
+local function NoteGuildControlLoad(name)
+	if name ~= "Blizzard_GuildControlUI" and name ~= "Blizzard_Communities" then return end
+	local by = Taint(nil, name == "Blizzard_Communities" and "CommunitiesFrame_OnLoad" or "GuildControlUI_Setup")
+
+	local from
+	if debugstack then
+		local ok, s = pcall(debugstack, 1, 16, 0)
+		if ok and Plain(s) and type(s) == "string" then
+			local ours = OurLines(s)
+			if #ours > 0 then from = table.concat(ours, " < ", 1, math.min(#ours, 2))
+			else
+				local lines = Trace(s)
+				from = table.concat(lines, " < ", 1, math.min(#lines, 2))
+			end
+		end
+	end
+	guildControlLoad[#guildControlLoad + 1] = "load: " .. name .. (by and (" tainted by " .. by) or " clean")
+		.. ((from and from ~= "") and (" from " .. from) or "")
+end
+
+local function GuildControlProbe(what)
+	local fn = type(what) == "string" and what:match("([%w_]+)%(%)$")
+	if not (fn and GUILD_CONTROL_CALLS[fn]) then return nil end
+	local out = {}
+	for _, name in ipairs(GUILD_CONTROL_GLOBALS) do
+		local by = Taint(nil, name)
+		if by then out[#out + 1] = "taint: " .. name .. " by " .. by end
+	end
+	local ui = _G.GuildControlUI
+	if type(ui) == "table" then
+		for _, key in ipairs(GUILD_CONTROL_FIELDS) do
+			local by = Taint(ui, key)
+			if by then out[#out + 1] = "taint: GuildControlUI." .. key .. " by " .. by end
+		end
+	end
+	if StaticPopup_ForEachShownDialog then
+		pcall(StaticPopup_ForEachShownDialog, function(d)
+			local which = Plain(d.which) and tostring(d.which) or "?"
+			local by = Taint(d, "which")
+			out[#out + 1] = "popup open: " .. which .. (by and (" (shown by " .. by .. ")") or " (clean)")
+		end)
+	end
+	if #out == 0 then out[1] = "taint: nothing on the checked list" end
+	if #guildControlLoad == 0 then out[#out + 1] = "load: not seen (loaded before K-UI)" end
+	for _, line in ipairs(guildControlLoad) do out[#out + 1] = line end
+	for i, line in ipairs(out) do out[i] = KUI.CutText(line, MAX_LOCAL_LINE) end
+	return out
+end
+
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_LOGIN")
@@ -431,7 +497,9 @@ pcall(events.RegisterEvent, events, "ADDON_ACTION_BLOCKED")
 pcall(events.RegisterEvent, events, "ADDON_ACTION_FORBIDDEN")
 local wrappedAtLogin = false
 events:SetScript("OnEvent", function(_, event, a1, a2)
-	if event == "ADDON_LOADED" and a1 == addonName then
+	if event == "ADDON_LOADED" and a1 ~= addonName then
+		pcall(NoteGuildControlLoad, a1)
+	elseif event == "ADDON_LOADED" and a1 == addonName then
 		loaded = true
 
 		local db = _G.KainUIForeverAccountDB
@@ -465,7 +533,17 @@ events:SetScript("OnEvent", function(_, event, a1, a2)
 			end
 
 			local okL, rawLocals = pcall(LocalsHere, false)
-			Note("blocked", label .. what, {}, 1, trace, addonName, okL and CleanLocals(rawLocals) or nil)
+			local locals = okL and CleanLocals(rawLocals) or nil
+
+			local okP, probe = pcall(GuildControlProbe, what)
+			if okP and probe then
+				for _, line in ipairs(locals or {}) do
+					if #probe >= MAX_LOCAL_LINES then break end
+					probe[#probe + 1] = line
+				end
+				locals = probe
+			end
+			Note("blocked", label .. what, {}, 1, trace, addonName, locals, okP and probe and true)
 		end)
 		busy = false
 	end
