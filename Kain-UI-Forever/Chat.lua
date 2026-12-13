@@ -162,6 +162,17 @@ end
 
 local copyPopup
 
+local shownText = setmetatable({}, { __mode = "k" })
+
+local function ShownLineText(frame, index, count, text)
+	local buffer = frame.historyBuffer
+	if type(buffer) ~= "table" or type(buffer.GetEntryAtIndex) ~= "function" then return text end
+	local ok, entry = pcall(buffer.GetEntryAtIndex, buffer, count - index + 1)
+	local swap = ok and type(entry) == "table" and shownText[entry]
+	if swap and swap.from == text then return swap.to end
+	return text
+end
+
 local function GetChatHistoryText(frame)
 	if not (frame and frame.GetNumMessages and frame.GetMessageInfo) then
 		return nil, "GetNumMessages/GetMessageInfo not found on this chat frame."
@@ -177,6 +188,7 @@ local function GetChatHistoryText(frame)
 		if okMsg and issecretvalue and issecretvalue(text) then
 			table.insert(lines, "[this line can't be copied]")
 		elseif okMsg and type(text) == "string" then
+			text = ShownLineText(frame, i, count, text)
 
 			text = text:gsub("[%z\1-\8\11-\31\127]", "?")
 
@@ -688,8 +700,23 @@ local function PostProcessChatLine(frame, text)
 		if okT and type(result) == "string" then newText = result end
 	end
 	if newText ~= text then
-		entry.message = newText
+		shownText[entry] = { from = text, to = newText }
 		postStats.changed = postStats.changed + 1
+	end
+end
+
+local function ShowChangedLines(frame)
+	local lines = frame.visibleLines
+	if type(lines) ~= "table" then return end
+	for _, line in ipairs(lines) do
+		local entry = line.messageInfo
+		local swap = type(entry) == "table" and shownText[entry]
+		if swap then
+			local current = entry.message
+			if not (issecretvalue and issecretvalue(current)) and current == swap.from then
+				pcall(line.SetText, line, swap.to)
+			end
+		end
 	end
 end
 
@@ -698,6 +725,9 @@ local function HookChatFrameLines(frame)
 	if not frame or lineHookedFrames[frame] or type(frame.AddMessage) ~= "function" then return end
 	lineHookedFrames[frame] = true
 	hooksecurefunc(frame, "AddMessage", PostProcessChatLine)
+	if type(frame.RefreshDisplay) == "function" then
+		hooksecurefunc(frame, "RefreshDisplay", ShowChangedLines)
+	end
 end
 
 function KUI:ChatPostProcessStats()
