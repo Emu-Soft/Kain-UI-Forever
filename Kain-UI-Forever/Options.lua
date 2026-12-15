@@ -647,13 +647,6 @@ local function BuildPanel()
 			y1 = y1 - 26
 		end
 
-		if KUI.SetLossOfControlAnnounce then
-			CreateCheckbox(content, "Click loss of control alert to tell group", COL1_X, y1,
-				function() return KUI:LossOfControlAnnounceEnabled() end,
-				function(checked) KUI:SetLossOfControlAnnounce(checked) end)
-			y1 = y1 - 26
-		end
-
 		if KUI.SetBugPromptEnabled then
 			CreateCheckbox(content, "Ask me to report K-UI errors", COL1_X, y1,
 				function() return KUI:BugPromptEnabled() end,

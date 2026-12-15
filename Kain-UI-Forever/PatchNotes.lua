@@ -2,6 +2,25 @@ local addonName, KUI = ...
 
 local PATCH_NOTES = {
 	{
+		version = "1.0.381",
+		sections = {
+			{ title = "Changes", items = {
+				"K-Market: for a stack in your bags, bank, mail or a trade, the K-Market Value in its tooltip is now the price of the whole stack, with the price of one item on an Each line under it.",
+				"Kill List: battlegrounds and arenas no longer count towards your wins and losses against enemy players. Enemies you meet there are still remembered as seen.",
+				"Kill List: no sounds in battlegrounds and arenas. Someone on the kill list still gets the warning banner and the line in chat.",
+				"The Kill List, Blacklist and Recent Allies lines are no longer in the game's right-click menu on players: use /kos add, /kos guild, /kos black or the Kill List window (/kos) instead.",
+			} },
+			{ title = "Fixed", items = {
+				"Chat: the Up arrow brings back what you sent again. Commands the game protects, like /target and /cast, are skipped, so they're never blocked: type those again.",
+				"Opening the emoji picker during combat no longer shows an error.",
+				"Closing the chat box in dungeons no longer shows an error.",
+				"Reporting a player during combat no longer shows an error from the chat window.",
+				"Right-clicking an enemy player's portrait in a battleground no longer shows an error.",
+				"Kill List: the Horde Scum Nearby window no longer gets stuck to your mouse when combat starts while you're moving it.",
+			} },
+		},
+	},
+	{
 		version = "1.0.380",
 		sections = {
 			{ title = "New", items = {

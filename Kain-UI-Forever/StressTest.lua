@@ -201,7 +201,6 @@ local TOGGLES = {
 	{ key = "emojiButtonUnlocked", set = "SetEmojiButtonUnlocked" },
 	{ key = "socialButtonUnlocked", set = "SetSocialButtonUnlocked" },
 	{ key = "levelUpScreenshot", set = "SetLevelUpScreenshot" },
-	{ key = "locAnnounce", set = "SetLossOfControlAnnounce", get = NotFalse("locAnnounce") },
 	{ key = "platerStyle", set = "SetPlaterStyle", cvars = true },
 	{ key = "snapToElements", set = "SetSnapToElements" },
 	{ key = "bagChrome", set = "SetBagBarChromeHidden",
@@ -274,7 +273,7 @@ local SCANS = {
 	"iconpickerscan", "macroscan", "fastlootscan", "contrastscan", "minimapposscan",
 	"chatshorthandscan", "chatnumscan", "chathistoryscan", "chatlinkscan", "minimapstratascan",
 	"tooltipscan", "borderscan", "actionbarscan", "rxpscan", "rxpfollowscan", "castbyscan",
-	"dielscan", "bagfixscan", "zonebarscan", "binscan", "squarescan", "lfgfieldscan", "lfgdebug", "diffscan", "locscan",
+	"dielscan", "bagfixscan", "zonebarscan", "binscan", "squarescan", "lfgfieldscan", "lfgdebug", "diffscan",
 
 	"", "", "help", "help", "notacommand", "SNAPSHOT", "snapshot 2", "snapshot 99", "snapshot x",
 	"dumpframe", "dumpframe UIParent", "dumpframe NoSuchFrame_KUIStress", "factoryreset",
