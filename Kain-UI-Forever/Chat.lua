@@ -917,7 +917,77 @@ function KUI:EnsureChatCopyButton()
 end
 KUI:EnsureChatCopyButton()
 
+local MAX_RECALL_LINES = 50
+local recallLines = {}
+local recallCursor = setmetatable({}, { __mode = "k" })
+local recallDraft = setmetatable({}, { __mode = "k" })
+
+local function IsRecallable(text)
+	if type(text) ~= "string" or (issecretvalue and issecretvalue(text)) then return false end
+	if not text:match("%S") then return false end
+	local command = text:match("^%s*(/[^%s]+)")
+	if command and IsSecureCmd and IsSecureCmd(command) then return false end
+	return true
+end
+
+local function RecordRecallLine(_, text)
+	if not IsRecallable(text) then return end
+	for i = #recallLines, 1, -1 do
+		if recallLines[i] == text then table.remove(recallLines, i) end
+	end
+	table.insert(recallLines, text)
+	while #recallLines > MAX_RECALL_LINES do
+		table.remove(recallLines, 1)
+	end
+end
+
+local function EndBrowsing(editBox)
+	recallCursor[editBox] = nil
+	recallDraft[editBox] = nil
+end
+
+local function RecallWanted(editBox)
+	if KUI.db and KUI.db.chatEnhanced == false then return false end
+	if KUI:IsChatLockedDown() then return false end
+	local suggestions = AutoCompleteBox
+	if suggestions and suggestions:IsShown() and suggestions.parent == editBox then return false end
+	return #recallLines > 0
+end
+
+local function PutBack(editBox, text)
+	editBox:SetText(text)
+	editBox:SetCursorPosition(#text)
+end
+
+local function Recall_OnKeyDown(editBox, key)
+	if key ~= "UP" and key ~= "DOWN" then return end
+	if not RecallWanted(editBox) then return end
+	local cursor = recallCursor[editBox]
+	if key == "UP" then
+		if cursor == nil then
+			local draft = editBox:GetText()
+			if issecretvalue and issecretvalue(draft) then return end
+			recallDraft[editBox] = draft
+			cursor = #recallLines + 1
+		end
+		cursor = math.max(1, cursor - 1)
+		recallCursor[editBox] = cursor
+		PutBack(editBox, recallLines[cursor])
+	elseif cursor ~= nil then
+		cursor = cursor + 1
+		if cursor > #recallLines then
+			local draft = recallDraft[editBox] or ""
+			EndBrowsing(editBox)
+			PutBack(editBox, draft)
+		else
+			recallCursor[editBox] = cursor
+			PutBack(editBox, recallLines[cursor])
+		end
+	end
+end
+
 local editBoxStatusByFrame = {}
+local recallInstalled = setmetatable({}, { __mode = "k" })
 
 local function GetChatEditBox(frame)
 	local name = frame.GetName and frame:GetName()
@@ -926,24 +996,34 @@ local function GetChatEditBox(frame)
 	return frame.editBox
 end
 
-local function ApplyHistoryKeysOnFrame(frame)
+local function InstallRecallOnFrame(frame)
 	local frameName = frame.GetName and frame:GetName()
 	local editBox = GetChatEditBox(frame)
 	if frameName then editBoxStatusByFrame[frameName] = editBox and true or false end
-	if editBox and editBox.SetAltArrowKeyMode then
-		editBox:SetAltArrowKeyMode(false)
+	if not editBox then return end
+
+	if editBox.SetAltArrowKeyMode then editBox:SetAltArrowKeyMode(false) end
+	if recallInstalled[editBox] then return end
+	recallInstalled[editBox] = true
+	if type(editBox.AddHistoryLine) == "function" then
+		hooksecurefunc(editBox, "AddHistoryLine", RecordRecallLine)
 	end
+
+	editBox:HookScript("OnKeyDown", Recall_OnKeyDown)
+	editBox:HookScript("OnEnterPressed", EndBrowsing)
+	editBox:HookScript("OnEscapePressed", EndBrowsing)
+	editBox:HookScript("OnHide", EndBrowsing)
 end
 
 function KUI:EnsureChatHistoryRecall()
 	for _, frame in ipairs(GetAllChatFrames()) do
-		ApplyHistoryKeysOnFrame(frame)
+		InstallRecallOnFrame(frame)
 	end
 end
 KUI:EnsureChatHistoryRecall()
 
 function KUI:ChatHistoryRecallScanReport()
-	print("|cff33ff99Kain-UI Forever|r chat history recall scan (the chat box's own history):")
+	print("|cff33ff99Kain-UI Forever|r chat history recall scan:")
 	local found, missing = {}, {}
 	for frameName, ok in pairs(editBoxStatusByFrame) do
 		if ok then
@@ -959,6 +1039,9 @@ function KUI:ChatHistoryRecallScanReport()
 	if #missing > 0 then
 		print("  no edit box found for: " .. table.concat(missing, ", "))
 	end
+	local state = (KUI.db and KUI.db.chatEnhanced == false) and "off (Enhance Chat is off)"
+		or (KUI:IsChatLockedDown() and "paused (chat is locked down)") or "on"
+	print(string.format("  recall: %s, %d line(s) to bring back (protected commands such as /target are left out)", state, #recallLines))
 end
 
 if KUI.defaults then
