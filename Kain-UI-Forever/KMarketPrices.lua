@@ -199,11 +199,44 @@ local function TooltipOn()
 	return not (type(db) == "table" and db.priceTooltip == false)
 end
 
+local COUNT = {
+	GetBagItem = function(bag, slot)
+		local info = C_Container and C_Container.GetContainerItemInfo and C_Container.GetContainerItemInfo(bag, slot)
+		return type(info) == "table" and info.stackCount
+	end,
+	GetInventoryItem = function(unit, slot) return GetInventoryItemCount and GetInventoryItemCount(unit, slot) end,
+	GetInboxItem = function(index, attach) return GetInboxItem and select(4, GetInboxItem(index, attach)) end,
+	GetSendMailItem = function(index) return GetSendMailItem and select(4, GetSendMailItem(index)) end,
+	GetTradePlayerItem = function(i) return GetTradePlayerItemInfo and select(3, GetTradePlayerItemInfo(i)) end,
+	GetTradeTargetItem = function(i) return GetTradeTargetItemInfo and select(3, GetTradeTargetItemInfo(i)) end,
+	GetLootItem = function(slot) return GetLootSlotInfo and select(3, GetLootSlotInfo(slot)) end,
+	GetGuildBankItem = function(tab, slot) return GetGuildBankItemInfo and select(2, GetGuildBankItemInfo(tab, slot)) end,
+}
+function P.StackCount(tooltip)
+	local info = tooltip and ((tooltip.GetProcessingTooltipInfo and tooltip:GetProcessingTooltipInfo())
+		or (tooltip.GetPrimaryTooltipInfo and tooltip:GetPrimaryTooltipInfo()))
+	local getter = type(info) == "table" and COUNT[info.getterName]
+	if not getter then return 1 end
+	local args = type(info.getterArgs) == "table" and info.getterArgs or {}
+
+	local ok, n = pcall(function()
+		local c = tonumber(getter(unpack(args, 1, args.n or #args)))
+		return c and c >= 1 and math.floor(c) or 1
+	end)
+	return ok and n or 1
+end
+
 local function AddLines(tooltip, itemID)
 	if not TooltipOn() or not tooltip or not tooltip.AddDoubleLine then return end
 	local value, age = P:Newest(itemID)
 	if not value then return end
-	tooltip:AddDoubleLine("K-Market Value", P.Coins(value), 0.88, 0.73, 0, 1, 1, 1)
+	local count = P.StackCount(tooltip)
+	if count > 1 then
+		tooltip:AddDoubleLine("K-Market Value x" .. count, P.Coins(value * count), 0.88, 0.73, 0, 1, 1, 1)
+		tooltip:AddDoubleLine("Each", P.Coins(value), 0.88, 0.73, 0, 1, 1, 1)
+	else
+		tooltip:AddDoubleLine("K-Market Value", P.Coins(value), 0.88, 0.73, 0, 1, 1, 1)
+	end
 	if tooltip.AddLine then tooltip:AddLine(P.UpdatedText(age), P.AgeColor(age)) end
 	if tooltip.Show then tooltip:Show() end
 end
