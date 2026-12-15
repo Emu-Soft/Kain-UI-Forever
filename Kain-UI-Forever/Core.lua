@@ -50,6 +50,7 @@ KUI.defaults = {
 	mailAutoSubject = true,
 	levelUpScreenshot = false,
 	hideErrorText = false,
+	locAnnounce = true,
 	bugReportPrompt = true,
 
 	gcdWatch = false,
@@ -1708,6 +1709,8 @@ SlashCmdList["KAINUIFOREVER"] = function(msg)
 		KUI:SocialButtonScanReport()
 	elseif command == "allynotescan" and KUI.AllyNoteScanReport then
 		KUI:AllyNoteScanReport()
+	elseif command == "locscan" and KUI.LossOfControlScanReport then
+		KUI:LossOfControlScanReport()
 	elseif command == "levelshotscan" and KUI.LevelShotScanReport then
 		KUI:LevelShotScanReport()
 	elseif command == "wowheadscan" and KUI.WowheadScanReport then
